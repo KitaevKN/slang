@@ -12,6 +12,10 @@
 #include "slang/ast/expressions/Operator.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct ConditionalExpressionSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class Pattern;
@@ -194,6 +198,8 @@ public:
     }
 
 private:
+    friend struct serialization::detail::ConditionalExpressionSnapshotAccess;
+
     Expression* left_;
     Expression* right_;
     bool isConst;

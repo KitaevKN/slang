@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../serialization/ConstructionCounters.h"
 #include "slang/parsing/Preprocessor.h"
 
 #include "slang/diagnostics/LexerDiags.h"
@@ -337,6 +338,7 @@ Token Preprocessor::next() {
 }
 
 Token Preprocessor::nextProcessed() {
+    SLANG_NOTE_CONSTRUCTION(Preprocessor);
     // The core preprocessing routine; this method pulls raw tokens from various text
     // files and converts them into a unified logical stream of sanitized tokens that
     // future stages like a parser can ingest without difficulty.

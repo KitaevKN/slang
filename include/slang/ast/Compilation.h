@@ -26,6 +26,11 @@ namespace slang::syntax {
 class SyntaxTree;
 }
 
+namespace slang::serialization::detail {
+struct DefinitionRegistrySnapshotAccess;
+struct CompilationRegistrationSnapshotAccess;
+} // namespace slang::serialization::detail
+
 namespace slang::ast {
 
 class AttributeSymbol;
@@ -751,13 +756,13 @@ public:
     TimeScaleValue getSimulationTimeUnit() const;
 
     /// Gets the next system ID to use for identifying enum types.
-    int getNextEnumSystemId() { return nextEnumSystemId++; }
+    int getNextEnumSystemId();
 
     /// Gets the next system ID to use for identifying struct types.
-    int getNextStructSystemId() { return nextStructSystemId++; }
+    int getNextStructSystemId();
 
     /// Gets the next system ID to use for identifying union types.
-    int getNextUnionSystemId() { return nextUnionSystemId++; }
+    int getNextUnionSystemId();
 
     /// @}
     /// @name Types
@@ -914,6 +919,10 @@ private:
     friend class Lookup;
     friend class Scope;
     friend struct DiagnosticVisitor;
+    friend struct serialization::detail::DefinitionRegistrySnapshotAccess;
+    friend struct serialization::detail::CompilationRegistrationSnapshotAccess;
+
+    void registerCompilationUnit(const syntax::SyntaxTree& tree, CompilationUnitSymbol& unit);
 
     // Collected information about a resolved bind directive.
     struct ResolvedBind {
@@ -1206,6 +1215,9 @@ private:
     // The default library.
     std::unique_ptr<SourceLibrary> defaultLibMem;
     const SourceLibrary* defaultLibPtr;
+
+    // Libraries restored from compiled units, retained for source and symbol references.
+    std::vector<std::unique_ptr<SourceLibrary>> importedLibraries;
 };
 
 } // namespace slang::ast

@@ -11,6 +11,10 @@
 #include "slang/syntax/SyntaxFwd.h"
 #include "slang/text/SourceLocation.h"
 
+namespace slang::serialization::detail {
+struct AttributeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class ASTSerializer;
@@ -42,6 +46,11 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::Attribute; }
 
 private:
+    friend struct serialization::detail::AttributeSnapshotAccess;
+    struct RestoreTag {};
+    AttributeSymbol(std::string_view name, SourceLocation loc, RestoreTag) :
+        Symbol(SymbolKind::Attribute, name, loc) {}
+
     const Symbol* symbol = nullptr;
     const Scope* scope = nullptr;
     const syntax::ExpressionSyntax* expr = nullptr;

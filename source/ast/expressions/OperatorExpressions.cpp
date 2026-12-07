@@ -7,6 +7,8 @@
 //------------------------------------------------------------------------------
 #include "slang/ast/expressions/OperatorExpressions.h"
 
+#include "../../serialization/ConstructionCounters.h"
+
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/Bitstream.h"
 #include "slang/ast/Compilation.h"
@@ -255,6 +257,7 @@ static const Type* binaryTypeOfEnumBase(Compilation& compilation, const Type*& l
 Expression& UnaryExpression::fromSyntax(Compilation& compilation,
                                         const PrefixUnaryExpressionSyntax& syntax,
                                         const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(UnaryFromSyntax);
     auto op = OpInfo::getUnary(syntax.kind);
     bitmask<ASTFlags> extraFlags;
     if (OpInfo::isLValue(op))
@@ -346,6 +349,7 @@ Expression& UnaryExpression::fromSyntax(Compilation& compilation,
 Expression& UnaryExpression::fromSyntax(Compilation& compilation,
                                         const PostfixUnaryExpressionSyntax& syntax,
                                         const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(UnaryFromSyntax);
     // This method is only ever called for postincrement and postdecrement operators, so
     // the operand must be an lvalue.
     Expression& operand = create(compilation, *syntax.operand, context,
@@ -562,6 +566,7 @@ void UnaryExpression::serializeTo(ASTSerializer& serializer) const {
 Expression& BinaryExpression::fromSyntax(Compilation& compilation,
                                          const BinaryExpressionSyntax& syntax,
                                          const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(BinaryFromSyntax);
     // If we are allowed unbounded literals here, pass that along to subexpressions.
     bitmask<ASTFlags> flags = ASTFlags::None;
     if (context.flags.has(ASTFlags::AllowUnboundedLiteral) &&
@@ -771,6 +776,7 @@ static void analyzePrecedence(const ASTContext& context, const Expression& lhs,
 Expression& BinaryExpression::fromComponents(Expression& lhs, Expression& rhs, BinaryOperator op,
                                              SourceRange opRange, SourceRange sourceRange,
                                              const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(BinaryFromComponents);
     auto& compilation = context.getCompilation();
     const Type* lt = lhs.type;
     const Type* rt = rhs.type;
@@ -1510,6 +1516,7 @@ Expression& ConditionalExpression::fromSyntax(Compilation& comp,
                                               const ConditionalExpressionSyntax& syntax,
                                               const ASTContext& context,
                                               const Type* assignmentTarget) {
+    SLANG_NOTE_CONSTRUCTION(ConditionalFromSyntax);
     bool bad = false;
     bool isConst = true;
     bool isTrue = true;
@@ -1987,6 +1994,7 @@ Expression& ConcatenationExpression::fromSyntax(Compilation& comp,
                                                 const ConcatenationExpressionSyntax& syntax,
                                                 const ASTContext& context,
                                                 const Type* assignmentTarget) {
+    SLANG_NOTE_CONSTRUCTION(ConcatenationFromSyntax);
     // If we are in an assignment-like context with a target type that is an unpacked array,
     // this is an array concatenation (as opposed to a vector or string concatenation).
     if (assignmentTarget && assignmentTarget->isUnpackedArray()) {
@@ -2180,6 +2188,7 @@ Expression& ConcatenationExpression::fromEmpty(Compilation& comp,
                                                const EmptyQueueExpressionSyntax& syntax,
                                                const ASTContext& context,
                                                const Type* assignmentTarget) {
+    SLANG_NOTE_CONSTRUCTION(EmptyConcatenationFromSyntax);
     // Empty concatenation can only target arrays.
     if (!assignmentTarget || !assignmentTarget->isUnpackedArray()) {
         if ((!assignmentTarget || !assignmentTarget->isError()) &&
@@ -2357,6 +2366,7 @@ void ConcatenationExpression::serializeTo(ASTSerializer& serializer) const {
 Expression& ReplicationExpression::fromSyntax(Compilation& compilation,
                                               const MultipleConcatenationExpressionSyntax& syntax,
                                               const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(ReplicationFromSyntax);
     Expression& left = selfDetermined(compilation, *syntax.expression, context);
     Expression* right = &create(compilation, *syntax.concatenation, context);
 

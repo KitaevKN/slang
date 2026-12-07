@@ -14,6 +14,15 @@
 #include "slang/syntax/SyntaxFwd.h"
 #include "slang/util/Function.h"
 
+namespace slang::serialization::detail {
+struct ArrayTypeSnapshotAccess;
+struct StructUnionTypeSnapshotAccess;
+struct EnumTypeSnapshotAccess;
+struct EnumValueSnapshotAccess;
+struct TypeAliasSnapshotAccess;
+struct ForwardingTypedefSnapshotAccess;
+} // namespace slang::serialization::detail
+
 namespace slang::ast {
 
 class FieldSymbol;
@@ -150,6 +159,10 @@ public:
     }
 
 private:
+    friend struct slang::serialization::detail::EnumTypeSnapshotAccess;
+    struct RestoreTag {};
+    EnumType(Compilation& compilation, const Type& baseType, RestoreTag);
+
     static const Type& create(const EnumDeclaration& declaration, const ASTContext& context);
 };
 
@@ -190,6 +203,8 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::EnumValue; }
 
 private:
+    friend struct serialization::detail::EnumValueSnapshotAccess;
+
     mutable const ConstantValue* value = nullptr;
     mutable bool evaluating = false;
 };
@@ -217,6 +232,11 @@ public:
                                syntax::DeferredSourceRange sourceRange);
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::PackedArrayType; }
+
+private:
+    friend struct serialization::detail::ArrayTypeSnapshotAccess;
+    struct RestoreTag {};
+    PackedArrayType(const Type& elementType, RestoreTag);
 };
 
 /// Represents a fixed size unpacked array (as opposed to a
@@ -338,6 +358,11 @@ public:
                                   const ASTContext& context);
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::PackedStructType; }
+
+private:
+    friend struct serialization::detail::StructUnionTypeSnapshotAccess;
+    struct RestoreTag {};
+    PackedStructType(Compilation& compilation, RestoreTag);
 };
 
 /// Represents an unpacked structure of members.
@@ -365,6 +390,11 @@ public:
     ConstantValue getDefaultValueImpl() const;
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::UnpackedStructType; }
+
+private:
+    friend struct serialization::detail::StructUnionTypeSnapshotAccess;
+    struct RestoreTag {};
+    UnpackedStructType(Compilation& compilation, RestoreTag);
 };
 
 /// Represents a packed union of members.
@@ -393,6 +423,11 @@ public:
                                   const ASTContext& context);
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::PackedUnionType; }
+
+private:
+    friend struct serialization::detail::StructUnionTypeSnapshotAccess;
+    struct RestoreTag {};
+    PackedUnionType(Compilation& compilation, RestoreTag);
 };
 
 /// Represents an unpacked union of members.
@@ -424,6 +459,11 @@ public:
     ConstantValue getDefaultValueImpl() const;
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::UnpackedUnionType; }
+
+private:
+    friend struct serialization::detail::StructUnionTypeSnapshotAccess;
+    struct RestoreTag {};
+    UnpackedUnionType(Compilation& compilation, RestoreTag);
 };
 
 /// @brief Represents the Void (or lack of a) type.
@@ -605,6 +645,8 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::ForwardingTypedef; }
 
 private:
+    friend struct serialization::detail::ForwardingTypedefSnapshotAccess;
+
     mutable const ForwardingTypedefSymbol* next = nullptr;
 };
 
@@ -644,6 +686,7 @@ public:
 
 private:
     friend class TypeParameterSymbol;
+    friend struct serialization::detail::TypeAliasSnapshotAccess;
 
     mutable const ForwardingTypedefSymbol* firstForward = nullptr;
 

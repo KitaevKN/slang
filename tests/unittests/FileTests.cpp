@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 
+#include "../../source/serialization/SourceSnapshot.h"
 #include "Test.h"
 #include <atomic>
 #include <fstream>
@@ -272,3 +273,293 @@ TEST_CASE("Line number queried from several threads") {
     }
 }
 #endif
+
+TEST_CASE("Source snapshots distinguish original bytes from runtime sentinels", "[slcu]") {
+    for (const auto& text : {std::string(), std::string("abc"), std::string("a\r\nb\n"),
+                             std::string("a\0", 2), std::string("\0\0", 2)}) {
+        SourceManager manager;
+        auto memory = manager.assignText("memory.sv", text);
+        CHECK(manager.getSourceOriginalText(memory.id) == text);
+        // Preserve assignText's established storage convention: it reuses a
+        // supplied final NUL instead of appending another one.
+        CHECK(manager.getSourceText(memory.id).size() ==
+              text.size() + (text.empty() || text.back() != '\0' ? 1 : 0));
+        TempFile file("", ".sv");
+        {
+            std::ofstream out(file.path, std::ios::binary | std::ios::trunc);
+            out.write(text.data(), std::streamsize(text.size()));
+            REQUIRE(out.good());
+        }
+        auto disk = manager.readSource(file.path);
+        REQUIRE(disk);
+        CHECK(manager.getSourceOriginalText(disk->id) == text);
+        CHECK(manager.getSourceText(disk->id).size() == text.size() + 1);
+        SmallVector<char> storage;
+        storage.insert(storage.end(), text.begin(), text.end());
+        storage.push_back('\0');
+        auto assigned = manager.assignBuffer("buffer.sv", std::move(storage));
+        CHECK(manager.getSourceOriginalText(assigned.id) == text);
+        CHECK(manager.getSourceText(assigned.id).size() == text.size() + 1);
+    }
+    SourceManager manager;
+    CHECK(manager.getSourceOriginalText(BufferID()).empty());
+    auto buffer = manager.assignText("abc");
+    SourceLocation location(buffer.id, 0);
+    auto expansion = manager.createExpansionLoc(location, SourceRange(location, location + 1),
+                                                false);
+    CHECK(manager.getSourceOriginalText(expansion.buffer()).empty());
+}
+
+#if __cpp_exceptions
+TEST_CASE("Assigned runtime source buffers require a sentinel", "[slcu]") {
+    SourceManager manager;
+    SmallVector<char> empty;
+    CHECK_THROWS_AS(manager.assignBuffer("empty.sv", std::move(empty)), std::invalid_argument);
+    SmallVector<char> unterminated;
+    unterminated.push_back('a');
+    CHECK_THROWS_AS(manager.assignBuffer("unterminated.sv", std::move(unterminated)),
+                    std::invalid_argument);
+}
+#endif
+
+TEST_CASE("Restored file occurrences own their bytes and directives", "[slcu]") {
+    using namespace slang::serialization::detail;
+    FileSnapshot first;
+    FileSnapshot second;
+    std::string reportedName;
+    {
+        SourceManager original;
+        original.setDisableProximatePaths(true);
+        auto source = original.assignText("absent/shared.sv", "first\r\nsecond\nthird");
+        original.addLineDirective(SourceLocation(source.id, 0), 42, "virtual.sv", 1);
+        original.addDiagnosticDirective(SourceLocation(source.id, 7), "width-expand",
+                                        DiagnosticSeverity::Warning);
+        original.addDiagnosticWaiver(SourceLocation(source.id, 8), SourceLocation(source.id, 12),
+                                     "unused-variable");
+        reportedName = original.getFileName(SourceLocation(source.id, 7));
+        first = *SourceSnapshotAccess::captureFile(original, source.id);
+        CHECK_FALSE(SourceSnapshotAccess::captureFile(original, {}));
+        auto macro = original.createExpansionLoc(
+            SourceLocation(source.id, 0),
+            {SourceLocation(source.id, 7), SourceLocation(source.id, 13)}, false);
+        CHECK_FALSE(SourceSnapshotAccess::captureFile(original, macro.buffer()));
+    }
+    {
+        SourceManager original;
+        original.setDisableProximatePaths(true);
+        auto source = original.assignText("absent/shared.sv", "different contents");
+        second = *SourceSnapshotAccess::captureFile(original, source.id);
+    }
+
+    SourceManager restored;
+    restored.setDisableProximatePaths(true);
+    auto cached = restored.assignText("absent/shared.sv", "raw source");
+    auto a = SourceSnapshotAccess::restoreFile(restored, first);
+    REQUIRE(a);
+    auto b = SourceSnapshotAccess::restoreFile(restored, second, SourceLocation(a->id, 7));
+    REQUIRE(b);
+    CHECK(a->id != b->id);
+    CHECK(a->id != cached.id);
+    CHECK(restored.getSourceOriginalText(a->id) == "first\r\nsecond\nthird");
+    CHECK(restored.getSourceOriginalText(b->id) == "different contents");
+    CHECK(restored.getSourceOriginalText(cached.id) == "raw source");
+    CHECK(restored.getIncludedFrom(b->id) == SourceLocation(a->id, 7));
+    CHECK(restored.getRawFileName(a->id) == "absent/shared.sv");
+    CHECK(restored.getFullPath(a->id) == first.fullPath);
+    CHECK(restored.getLineNumber(SourceLocation(a->id, 7)) == 42);
+    CHECK(restored.getFileName(SourceLocation(a->id, 7)) == reportedName);
+    auto captured = SourceSnapshotAccess::captureFile(restored, a->id);
+    REQUIRE(captured);
+    CHECK(captured->sortKey == first.sortKey);
+    CHECK(captured->directory == first.directory);
+    CHECK(captured->lineDirectives[0].writtenName == "virtual.sv");
+    first = {};
+    second = {};
+    // These views must remain valid after the source manager and snapshot die.
+    auto directives = restored.getDiagnosticDirectives(a->id);
+    REQUIRE(directives.size() == 3);
+    CHECK(directives[0].name == "width-expand");
+    CHECK(directives[0].offset == 7);
+    CHECK(directives[0].severity == DiagnosticSeverity::Warning);
+    CHECK(directives[1].name == "unused-variable");
+    CHECK(directives[1].kind == SourceManager::DiagnosticDirectiveInfo::WaiverBegin);
+    CHECK(directives[2].kind == SourceManager::DiagnosticDirectiveInfo::WaiverEnd);
+    CHECK(restored.getMemoryUsage() >= a->data.size() + b->data.size() + cached.data.size());
+}
+
+TEST_CASE("File restoration preserves runtime sentinel policy", "[slcu]") {
+    using namespace slang::serialization::detail;
+    for (auto text :
+         {std::string(), std::string("abc"), std::string("a\0", 2), std::string("\0\0", 2)}) {
+        for (bool separateSentinel : {false, true}) {
+            SourceManager original;
+            SourceBuffer buffer;
+            if (separateSentinel) {
+                SmallVector<char> storage;
+                storage.insert(storage.end(), text.begin(), text.end());
+                storage.push_back('\0');
+                buffer = original.assignBuffer("snapshot.sv", std::move(storage));
+            }
+            else {
+                buffer = original.assignText("snapshot.sv", text);
+            }
+            auto snapshot = SourceSnapshotAccess::captureFile(original, buffer.id);
+            REQUIRE(snapshot);
+            SourceManager restored;
+            auto result = SourceSnapshotAccess::restoreFile(restored, *snapshot);
+            REQUIRE(result);
+            CHECK(result->data == buffer.data);
+            CHECK(restored.getSourceOriginalText(result->id) == text);
+        }
+    }
+}
+
+TEST_CASE("Invalid file snapshots do not publish buffers", "[slcu]") {
+    using namespace slang::serialization::detail;
+    SourceManager original;
+    auto source = original.assignText("input.sv", "abc\nxyz");
+    auto valid = *SourceSnapshotAccess::captureFile(original, source.id);
+    SourceManager target;
+    auto reject = [&](FileSnapshot snapshot) {
+        CHECK_FALSE(SourceSnapshotAccess::restoreFile(target, snapshot));
+        CHECK(target.getAllBuffers().empty());
+    };
+    auto bad = valid;
+    bad.appendSentinel = false;
+    reject(bad);
+    bad = valid;
+    bad.kind = SourceManager::BufferKind::Macro;
+    reject(bad);
+    bad = valid;
+    bad.lineDirectives.push_back({"x", "x", 3, 42, 0});
+    reject(bad);
+    bad.lineDirectives[0].lineInFile = 0;
+    reject(bad);
+    bad.lineDirectives[0].lineInFile = 1;
+    bad.lineDirectives[0].level = 3;
+    reject(bad);
+    bad = valid;
+    bad.diagnosticDirectives.push_back(
+        {"x", 100, DiagnosticSeverity::Warning, SourceManager::DiagnosticDirectiveInfo::Mapping});
+    reject(bad);
+    bad.diagnosticDirectives[0].offset = 0;
+    bad.diagnosticDirectives[0].severity = DiagnosticSeverity(255);
+    reject(bad);
+    CHECK_FALSE(
+        SourceSnapshotAccess::restoreFile(target, valid, SourceLocation(BufferID(999, ""), 0)));
+    CHECK(target.getAllBuffers().empty());
+}
+
+TEST_CASE("Macro provenance restores into a different source manager", "[slcu]") {
+    using namespace slang::serialization::detail;
+    auto original = std::make_unique<SourceManager>();
+    auto tree = syntax::SyntaxTree::fromText(R"(
+`define INNER(x) ((x) + 1)
+`define OUTER(x) `INNER(x)
+module m;
+    int a = `OUTER(2);
+    string filename = `__FILE__;
+    int line = `__LINE__;
+endmodule
+)",
+                                             *original, "source_with_a_long_name.sv");
+    REQUIRE(tree->diagnostics().empty());
+
+    SourceManager restored;
+    restored.assignText("unrelated.sv", "unrelated");
+    flat_hash_map<BufferID, BufferID> mapping;
+    auto remap = [&](SourceLocation location) {
+        if (!location.valid())
+            return location;
+        return SourceLocation(mapping.at(location.buffer()), location.offset());
+    };
+    size_t expansionCount = 0;
+    size_t argumentCount = 0;
+    std::vector<std::pair<SourceLocation, std::string>> names;
+    for (auto buffer : original->getAllBuffers()) {
+        if (auto file = SourceSnapshotAccess::captureFile(*original, buffer)) {
+            auto result = SourceSnapshotAccess::restoreFile(
+                restored, *file, remap(original->getIncludedFrom(buffer)));
+            REQUIRE(result);
+            mapping.emplace(buffer, result->id);
+            CHECK_FALSE(SourceSnapshotAccess::captureExpansion(*original, buffer));
+        }
+        else {
+            auto expansion = SourceSnapshotAccess::captureExpansion(*original, buffer);
+            REQUIRE(expansion);
+            expansion->originalLoc = remap(expansion->originalLoc);
+            expansion->expansionRange = {remap(expansion->expansionRange.start()),
+                                         remap(expansion->expansionRange.end())};
+            auto result = SourceSnapshotAccess::restoreExpansion(restored, *expansion);
+            REQUIRE(result);
+            mapping.emplace(buffer, result->buffer());
+            expansionCount++;
+            argumentCount += expansion->isMacroArg;
+            auto captured = SourceSnapshotAccess::captureExpansion(restored, result->buffer());
+            REQUIRE(captured);
+            CHECK(captured->originalLoc == expansion->originalLoc);
+            CHECK(captured->expansionRange == expansion->expansionRange);
+            CHECK(captured->isMacroArg == expansion->isMacroArg);
+            CHECK(captured->macroName == expansion->macroName);
+            SourceLocation oldLocation(buffer, 0);
+            CHECK(restored.getFullyOriginalLoc(*result) ==
+                  remap(original->getFullyOriginalLoc(oldLocation)));
+            CHECK(restored.getFullyExpandedLoc(*result) ==
+                  remap(original->getFullyExpandedLoc(oldLocation)));
+            CHECK(restored.getFileLoc(*result) == remap(original->getFileLoc(oldLocation)));
+            CHECK(restored.getMacroName(*result) == original->getMacroName(oldLocation));
+            names.emplace_back(*result, std::string(original->getMacroName(oldLocation)));
+        }
+    }
+    CHECK(expansionCount >= 4);
+    CHECK(argumentCount >= 2);
+    tree.reset();
+    original.reset();
+    for (auto& [location, name] : names)
+        CHECK(restored.getMacroName(location) == name);
+}
+
+TEST_CASE("Macro restoration rejects missing references before publication", "[slcu]") {
+    using namespace slang::serialization::detail;
+    SourceManager manager;
+    auto file = manager.assignText("macro.sv", "abcdefgh");
+    auto location = SourceLocation(file.id, 0);
+    ExpansionSnapshot good{location, {location + 3, location + 5}, false, "MACRO"};
+    auto count = manager.getAllBuffers().size();
+    for (int field = 0; field < 3; field++) {
+        auto invalid = good;
+        SourceLocation missing(BufferID(100, "missing"), 0);
+        if (field == 0)
+            invalid.originalLoc = missing;
+        else if (field == 1)
+            invalid.expansionRange = {missing, good.expansionRange.end()};
+        else
+            invalid.expansionRange = {good.expansionRange.start(), missing};
+        CHECK_FALSE(SourceSnapshotAccess::restoreExpansion(manager, invalid));
+        CHECK(manager.getAllBuffers().size() == count);
+    }
+    auto invalid = good;
+    invalid.originalLoc = location + 100;
+    CHECK_FALSE(SourceSnapshotAccess::restoreExpansion(manager, invalid));
+    invalid.originalLoc = {};
+    CHECK_FALSE(SourceSnapshotAccess::restoreExpansion(manager, invalid));
+    invalid = good;
+    invalid.expansionRange = {location + 5, location + 3};
+    CHECK_FALSE(SourceSnapshotAccess::restoreExpansion(manager, invalid));
+    CHECK(manager.getAllBuffers().size() == count);
+    CHECK_FALSE(SourceSnapshotAccess::captureExpansion(manager, {}));
+    CHECK_FALSE(SourceSnapshotAccess::captureExpansion(manager, BufferID(100, "missing")));
+    auto expansion = SourceSnapshotAccess::restoreExpansion(manager, good);
+    REQUIRE(expansion);
+    // Expanded token spelling is not constrained by the invocation's byte length.
+    ExpansionSnapshot argument{location, {*expansion, *expansion + 100}, true, ""};
+    auto arg = SourceSnapshotAccess::restoreExpansion(manager, argument);
+    REQUIRE(arg);
+    CHECK(manager.isMacroArgLoc(*arg));
+    CHECK(manager.getMacroName(*arg) == "MACRO");
+    auto included = *SourceSnapshotAccess::captureFile(manager, file.id);
+    included.kind = SourceManager::BufferKind::IncludeFile;
+    auto restoredInclude = SourceSnapshotAccess::restoreFile(manager, included, *arg);
+    REQUIRE(restoredInclude);
+    CHECK(manager.getIncludedFrom(restoredInclude->id) == *arg);
+}

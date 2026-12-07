@@ -9,6 +9,10 @@
 
 #include "slang/ast/Expression.h"
 
+namespace slang::serialization::detail {
+struct ConversionExpressionSnapshotAccess;
+}
+
 namespace slang::ast {
 
 /// Represents a type conversion expression (implicit or explicit).
@@ -71,6 +75,8 @@ public:
     }
 
 private:
+    friend struct serialization::detail::ConversionExpressionSnapshotAccess;
+
     Expression* operand_;
     SourceRange implicitOpRange;
 };

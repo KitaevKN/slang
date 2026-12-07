@@ -16,6 +16,12 @@ namespace slang::syntax {
 class SyntaxTree;
 }
 
+namespace slang::serialization::detail {
+struct CompilationUnitSnapshotAccess;
+struct DefinitionSnapshotAccess;
+struct PackageSnapshotAccess;
+} // namespace slang::serialization::detail
+
 namespace slang::ast {
 
 class ConfigBlockSymbol;
@@ -43,6 +49,10 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::CompilationUnit; }
 
 private:
+    friend struct serialization::detail::CompilationUnitSnapshotAccess;
+    struct RestoreTag {};
+    CompilationUnitSymbol(Compilation& compilation, const SourceLibrary& sourceLibrary, RestoreTag);
+
     // Used for tracking whether a time scale directive is first in scope.
     bool anyMembers = false;
     std::optional<SourceRange> unitsRange;
@@ -85,6 +95,7 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::Package; }
 
 private:
+    friend struct serialization::detail::PackageSnapshotAccess;
     struct ExportData {
         // All `export p::x` and `export p::*` declaration items in source order.
         std::span<const syntax::PackageImportItemSyntax* const> decls;
@@ -120,6 +131,11 @@ public:
 
 /// Represents a module, interface, or program definition.
 class SLANG_EXPORT DefinitionSymbol final : public Symbol {
+    friend struct serialization::detail::DefinitionSnapshotAccess;
+    struct RestoreTag {};
+    DefinitionSymbol(std::string_view name, SourceLocation location, const NetType& defaultNetType,
+                     const SourceLibrary& sourceLibrary, RestoreTag);
+
 public:
     /// Information about a single parameter declaration.
     struct ParameterDecl {
@@ -177,6 +193,12 @@ public:
 
         /// Indicates whether this parameter has a default value expression.
         bool hasDefault() const;
+
+    private:
+        friend struct serialization::detail::DefinitionSnapshotAccess;
+        explicit ParameterDecl(RestoreTag) :
+            valueSyntax(nullptr), valueDecl(nullptr), isTypeParam(false), isLocalParam(false),
+            isPortParam(false), hasSyntax(false) {}
     };
 
     /// The default nettype for implicit nets within this definition.

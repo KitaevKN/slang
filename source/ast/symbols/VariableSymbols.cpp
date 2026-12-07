@@ -5,7 +5,11 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../../serialization/ConstructionCounters.h"
 #include "slang/ast/symbols/VariableSymbols.h"
+
+#include "../../serialization/DeclaredTypeSnapshot.h"
+#include "../../serialization/FormalArgumentSnapshot.h"
 
 #include "slang/ast/ASTContext.h"
 #include "slang/ast/ASTSerializer.h"
@@ -49,6 +53,7 @@ static VariableLifetime getDefaultLifetime(const Scope& scope) {
 void VariableSymbol::fromSyntax(Compilation& compilation, const DataDeclarationSyntax& syntax,
                                 const Scope& scope, bool isCheckerFreeVar,
                                 SmallVectorBase<VariableSymbol*>& results) {
+    SLANG_NOTE_CONSTRUCTION(Variable);
     bool isConst = false;
     bool inProceduralContext = scope.isProceduralContext();
     std::optional<VariableLifetime> lifetime;
@@ -768,3 +773,81 @@ LocalAssertionVarSymbol& LocalAssertionVarSymbol::fromPort(const Scope& scope,
 }
 
 } // namespace slang::ast
+
+namespace slang::serialization::detail {
+
+nonstd::expected<FormalArgumentSnapshot, std::string> FormalArgumentSnapshotAccess::capture(
+    const ast::Compilation& compilation, const ast::FormalArgumentSymbol& argument) {
+    if (argument.defaultVal == ast::EvaluatingPlaceholder)
+        return nonstd::make_unexpected("formal argument default is being evaluated"s);
+    auto declared = DeclaredTypeSnapshotAccess::capture(*argument.getDeclaredType());
+    if (!declared)
+        return nonstd::make_unexpected(declared.error());
+    return FormalArgumentSnapshot{SymbolSnapshotAccess::capture(compilation, argument),
+                                  argument.lifetime,
+                                  argument.flags,
+                                  argument.direction,
+                                  argument.mergedVar,
+                                  argument.defaultValSyntax,
+                                  argument.defaultVal};
+}
+
+nonstd::expected<ast::FormalArgumentSymbol*, std::string> FormalArgumentSnapshotAccess::restore(
+    ast::Compilation& compilation, const FormalArgumentSnapshot& snapshot) {
+    if (compilation.isFrozen())
+        return nonstd::make_unexpected(
+            "cannot allocate a formal argument in a frozen compilation"s);
+    auto argument = compilation.emplace<ast::FormalArgumentSymbol>("", snapshot.common.location,
+                                                                   ast::ArgumentDirection::In,
+                                                                   ast::VariableLifetime::Static);
+    auto result = restore(compilation, *argument, snapshot);
+    if (!result)
+        return nonstd::make_unexpected(result.error());
+    return argument;
+}
+
+nonstd::expected<void, std::string> FormalArgumentSnapshotAccess::restore(
+    ast::Compilation& compilation, ast::FormalArgumentSymbol& target,
+    const FormalArgumentSnapshot& snapshot) {
+    using namespace ast;
+    constexpr auto knownFlags = VariableFlags::Const | VariableFlags::CompilerGenerated |
+                                VariableFlags::ImmutableCoverageOption |
+                                VariableFlags::CoverageSampleFormal |
+                                VariableFlags::CheckerFreeVariable | VariableFlags::RefStatic;
+    if (compilation.isFrozen() || snapshot.common.kind != SymbolKind::FormalArgument ||
+        snapshot.defaultValue == EvaluatingPlaceholder ||
+        (snapshot.flags.bits() & ~knownFlags.bits()) ||
+        (snapshot.lifetime != VariableLifetime::Automatic &&
+         snapshot.lifetime != VariableLifetime::Static))
+        return nonstd::make_unexpected("invalid formal argument restore state"s);
+    switch (snapshot.direction) {
+        case ArgumentDirection::In:
+        case ArgumentDirection::Out:
+        case ArgumentDirection::InOut:
+        case ArgumentDirection::Ref:
+            break;
+        default:
+            return nonstd::make_unexpected("invalid formal argument direction"s);
+    }
+    if (snapshot.mergedVariable) {
+        auto parent = snapshot.mergedVariable->getParentScope();
+        if (parent && &parent->getCompilation() != &compilation)
+            return nonstd::make_unexpected("foreign merged formal argument variable"s);
+    }
+    if (target.mergedVar || target.defaultValSyntax || target.defaultVal || target.flags.bits() ||
+        target.getParentScope() || target.getFirstPortBackref())
+        return nonstd::make_unexpected("occupied formal argument restore target"s);
+    auto argument = &target;
+    auto common = SymbolSnapshotAccess::restore(compilation, *argument, snapshot.common);
+    if (!common)
+        return nonstd::make_unexpected(common.error());
+    argument->direction = snapshot.direction;
+    argument->lifetime = snapshot.lifetime;
+    argument->flags = snapshot.flags;
+    argument->mergedVar = snapshot.mergedVariable;
+    argument->defaultValSyntax = snapshot.defaultSyntax;
+    argument->defaultVal = snapshot.defaultValue;
+    return {};
+}
+
+} // namespace slang::serialization::detail

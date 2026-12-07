@@ -13,6 +13,10 @@
 #include "slang/util/Function.h"
 #include "slang/util/SmallMap.h"
 
+namespace slang::serialization::detail {
+struct ExpressionSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class ASTSerializer;
@@ -445,6 +449,7 @@ protected:
     static bool signMatches(EffectiveSign left, EffectiveSign right);
 
 private:
+    friend struct serialization::detail::ExpressionSnapshotAccess;
     struct EvalVisitor;
     struct LValueVisitor;
     struct EffectiveWidthVisitor;

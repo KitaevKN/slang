@@ -14,6 +14,10 @@
 #include "slang/ast/symbols/ValueSymbol.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct ImportSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class FormalArgumentSymbol;
@@ -72,6 +76,7 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::ExplicitImport; }
 
 private:
+    friend struct serialization::detail::ImportSnapshotAccess;
     mutable const PackageSymbol* package_ = nullptr;
     mutable const Symbol* import = nullptr;
     mutable bool initialized = false;
@@ -96,6 +101,7 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::WildcardImport; }
 
 private:
+    friend struct serialization::detail::ImportSnapshotAccess;
     mutable std::optional<const PackageSymbol*> package;
 };
 

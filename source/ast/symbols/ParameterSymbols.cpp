@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../../serialization/ConstructionCounters.h"
 #include "slang/ast/symbols/ParameterSymbols.h"
 
 #include "slang/ast/ASTSerializer.h"
@@ -152,6 +153,7 @@ ParameterSymbol::ParameterSymbol(std::string_view name, SourceLocation loc, bool
 void ParameterSymbol::fromSyntax(const Scope& scope, const ParameterDeclarationSyntax& syntax,
                                  bool isLocal, bool isPort,
                                  SmallVectorBase<ParameterSymbol*>& results) {
+    SLANG_NOTE_CONSTRUCTION(Parameter);
     for (auto decl : syntax.declarators) {
         auto loc = decl->name.location();
         auto param = scope.getCompilation().emplace<ParameterSymbol>(decl->name.valueText(), loc,
@@ -317,6 +319,13 @@ TypeParameterSymbol::TypeParameterSymbol(const Scope& scope, std::string_view na
     alias->setParent(scope);
     alias->targetType.setLink(targetType);
     typeAlias = alias;
+}
+
+TypeParameterSymbol::TypeParameterSymbol(SourceLocation loc, bool isLocal, bool isPort,
+                                         ForwardTypeRestriction restriction, Type& alias,
+                                         RestoreTag) :
+    Symbol(SymbolKind::TypeParameter, "", loc), ParameterSymbolBase(*this, isLocal, isPort),
+    targetType(*this), typeRestriction(restriction), typeAlias(&alias) {
 }
 
 void TypeParameterSymbol::fromSyntax(const Scope& scope,

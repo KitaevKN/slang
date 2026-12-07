@@ -22,6 +22,10 @@ namespace slang {
 
 class Diagnostics;
 
+namespace serialization::detail {
+struct TokenSnapshotAccess;
+}
+
 namespace syntax {
 
 class SyntaxNode;
@@ -54,6 +58,12 @@ struct SLANG_EXPORT NumericTokenFlags {
 /// character, or a comment.
 class SLANG_EXPORT Trivia {
 private:
+    // Allocated separately: its string_view must retain natural alignment.
+    struct FullLocation {
+        std::string_view text;
+        SourceLocation location;
+    };
+
 #ifndef __clang_analyzer__
 #    pragma pack(push, 4)
 #endif
@@ -65,11 +75,6 @@ private:
         const Token* ptr;
         uint32_t len;
     };
-    struct FullLocation {
-        std::string_view text;
-        SourceLocation location;
-    };
-
     union {
         ShortStringView rawText;
         ShortTokenSpan tokens;
@@ -344,6 +349,7 @@ public:
     }
 
 private:
+    friend struct serialization::detail::TokenSnapshotAccess;
     struct Info;
 
     void init(BumpAllocator& alloc, TokenKind kind, const TriviaView& trivia,

@@ -7,6 +7,8 @@
 //------------------------------------------------------------------------------
 #include "slang/ast/expressions/ConversionExpression.h"
 
+#include "../../serialization/ConstructionCounters.h"
+
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/Bitstream.h"
 #include "slang/ast/Compilation.h"
@@ -268,6 +270,7 @@ static bool actuallyNeededCast(const Type& type, const Expression& operand) {
 Expression& ConversionExpression::fromSyntax(Compilation& comp, const CastExpressionSyntax& syntax,
                                              const ASTContext& context,
                                              const Type* assignmentTarget) {
+    SLANG_NOTE_CONSTRUCTION(ConversionFromSyntax);
     const Type* type = &comp.getErrorType();
     auto bindOperand = [&](const Type* target = nullptr) -> Expression& {
         return create(comp, *syntax.right, context, ASTFlags::StreamingAllowed, target);
@@ -446,6 +449,7 @@ Expression& ConversionExpression::fromSyntax(Compilation& comp, const CastExpres
 Expression& ConversionExpression::fromSyntax(Compilation& compilation,
                                              const SignedCastExpressionSyntax& syntax,
                                              const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(ConversionFromSyntax);
     auto& operand = selfDetermined(compilation, *syntax.inner, context);
     auto result = compilation.emplace<ConversionExpression>(compilation.getErrorType(),
                                                             ConversionKind::Explicit, operand,
@@ -480,6 +484,7 @@ Expression& ConversionExpression::makeImplicit(const ASTContext& context, const 
                                                ConversionKind conversionKind, Expression& expr,
                                                const Expression* parentExpr,
                                                SourceRange operatorRange) {
+    SLANG_NOTE_CONSTRUCTION(ImplicitConversion);
     auto& comp = context.getCompilation();
     SLANG_ASSERT(conversionKind == ConversionKind::Explicit ||
                  expr.isImplicitlyAssignableTo(comp, targetType));

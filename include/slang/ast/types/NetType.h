@@ -11,6 +11,10 @@
 #include "slang/ast/types/DeclaredType.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct NetTypeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class ASTSerializer;
@@ -108,6 +112,8 @@ public:
                                               bool& shouldWarn);
 
 private:
+    friend struct serialization::detail::NetTypeSnapshotAccess;
+
     mutable std::optional<const SubroutineSymbol*> resolver;
     mutable std::optional<const NetType*> aliasTarget;
 };

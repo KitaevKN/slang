@@ -7,6 +7,8 @@
 //------------------------------------------------------------------------------
 #include "slang/ast/Compilation.h"
 
+#include "../serialization/CompilationRegistrationSnapshot.h"
+#include "../serialization/ConstructionCounters.h"
 #include "ElabVisitors.h"
 #include "builtins/Builtins.h"
 #include <fmt/format.h>
@@ -223,6 +225,7 @@ Compilation::Compilation(const Bag& options, const SourceLibrary* defaultLib) :
 Compilation::~Compilation() = default;
 
 void Compilation::addSyntaxTree(std::shared_ptr<SyntaxTree> tree) {
+    SLANG_NOTE_CONSTRUCTION(AddSyntaxTree);
     SLANG_ASSERT(!isFrozen());
 
     if (!tree)
@@ -257,12 +260,31 @@ void Compilation::addSyntaxTree(std::shared_ptr<SyntaxTree> tree) {
 
     auto unit = emplace<CompilationUnitSymbol>(*this, *lib);
     unit->setSyntax(*topNode);
-    root->addMember(*unit);
-    compilationUnits.push_back(unit);
+    registerCompilationUnit(*tree, *unit);
 
-    for (auto& [n, meta] : tree->getMetadata().nodeMeta) {
+    if (node.kind == SyntaxKind::CompilationUnit) {
+        for (auto member : node.as<CompilationUnitSyntax>().members)
+            unit->addMembers(*member);
+    }
+    else if (node.kind == SyntaxKind::LibraryMap) {
+        for (auto member : node.as<LibraryMapSyntax>().members)
+            unit->addMembers(*member);
+    }
+    else {
+        unit->addMembers(node);
+    }
+
+    syntaxTrees.emplace_back(std::move(tree));
+    cachedParseDiagnostics.reset();
+}
+
+void Compilation::registerCompilationUnit(const SyntaxTree& tree, CompilationUnitSymbol& unit) {
+    root->addMember(unit);
+    compilationUnits.push_back(&unit);
+
+    for (auto& [n, meta] : tree.getMetadata().nodeMeta) {
         SyntaxMetadata result;
-        result.tree = tree.get();
+        result.tree = &tree;
         result.defaultNetType = &getNetType(meta.defaultNetType);
         result.timeScale = meta.timeScale;
 
@@ -283,25 +305,10 @@ void Compilation::addSyntaxTree(std::shared_ptr<SyntaxTree> tree) {
         syntaxMetadata[n] = result;
     }
 
-    for (auto ref : tree->getMetadata().refs) {
+    for (auto ref : tree.getMetadata().refs) {
         if (auto inst = ref->as_if<HierarchyInstantiationSyntax>())
             globalInstantiations.emplace(inst->type.valueText());
     }
-
-    if (node.kind == SyntaxKind::CompilationUnit) {
-        for (auto member : node.as<CompilationUnitSyntax>().members)
-            unit->addMembers(*member);
-    }
-    else if (node.kind == SyntaxKind::LibraryMap) {
-        for (auto member : node.as<LibraryMapSyntax>().members)
-            unit->addMembers(*member);
-    }
-    else {
-        unit->addMembers(node);
-    }
-
-    syntaxTrees.emplace_back(std::move(tree));
-    cachedParseDiagnostics.reset();
 }
 
 std::span<const std::shared_ptr<SyntaxTree>> Compilation::getSyntaxTrees() const {
@@ -332,6 +339,24 @@ std::vector<const PackageSymbol*> Compilation::getPackages() const {
             std::ranges::upper_bound(result, name, {}, [](auto item) { return item->name; }), pkg);
     }
     return result;
+}
+
+static int getNextTypeSystemId(int& nextId) {
+    if (nextId == INT_MAX)
+        SLANG_THROW(std::length_error("nominal type identifiers exhausted"));
+    return nextId++;
+}
+
+int Compilation::getNextEnumSystemId() {
+    return getNextTypeSystemId(nextEnumSystemId);
+}
+
+int Compilation::getNextStructSystemId() {
+    return getNextTypeSystemId(nextStructSystemId);
+}
+
+int Compilation::getNextUnionSystemId() {
+    return getNextTypeSystemId(nextUnionSystemId);
 }
 
 TimeScaleValue Compilation::getSimulationTimeUnit() const {
@@ -2763,3 +2788,83 @@ Diagnostic* Compilation::errorMissingDef(std::string_view name, const Scope& sco
 }
 
 } // namespace slang::ast
+
+namespace slang::serialization::detail {
+
+nonstd::expected<CompilationSyntaxSnapshot, std::string> CompilationRegistrationSnapshotAccess::
+    captureSyntaxState(const ast::Compilation& compilation) {
+    if (compilation.finalized || compilation.finalizing)
+        return nonstd::make_unexpected("finalized syntax indexes are outside RegisteredUnit"s);
+    CompilationSyntaxSnapshot result;
+    for (auto& [key, syntax] : compilation.externDefMap) {
+        auto& [name, scope] = key;
+        result.externDefinitions.push_back({std::string(name), scope, syntax});
+    }
+    for (auto& [key, value] : compilation.outOfBlockDecls) {
+        auto& [className, declName, scope] = key;
+        auto& [syntax, name, index, used] = value;
+        result.outOfBlockDeclarations.push_back(
+            {std::string(className), std::string(declName), scope, syntax, name, index, used});
+    }
+    for (auto& [syntax, flags] : compilation.referenceStatusMap)
+        result.referenceUsage.push_back({syntax, flags.first, flags.second});
+    return result;
+}
+
+nonstd::expected<void, std::string> CompilationRegistrationSnapshotAccess::restoreSyntaxState(
+    ast::Compilation& compilation, const CompilationSyntaxSnapshot& snapshot) {
+    using namespace syntax;
+    auto fail = [](std::string message) { return nonstd::make_unexpected(std::move(message)); };
+    if (compilation.isFrozen() || compilation.finalized || compilation.finalizing ||
+        !compilation.externDefMap.empty() || !compilation.outOfBlockDecls.empty() ||
+        !compilation.referenceStatusMap.empty())
+        return fail("syntax index restore requires empty mutable destination tables");
+    auto validScope = [&](const ast::Scope* scope) {
+        return scope && &scope->getCompilation() == &compilation;
+    };
+    auto copy = [&](std::string_view text) {
+        auto chars = compilation.copyFrom(std::span<const char>(text.data(), text.size()));
+        return std::string_view(chars.data(), chars.size());
+    };
+    decltype(compilation.externDefMap) externs;
+    for (auto& entry : snapshot.externDefinitions) {
+        if (!validScope(entry.scope) ||
+            entry.scope->asSymbol().kind == ast::SymbolKind::CompilationUnit || !entry.syntax ||
+            (entry.syntax->kind != SyntaxKind::ExternModuleDecl &&
+             entry.syntax->kind != SyntaxKind::ExternUdpDecl) ||
+            entry.name.empty() || ast::getExternNameToken(*entry.syntax).valueText() != entry.name)
+            return fail("invalid restored extern definition");
+        if (!externs.emplace(std::tuple{copy(entry.name), entry.scope}, entry.syntax).second)
+            return fail("duplicate restored extern definition");
+    }
+    decltype(compilation.outOfBlockDecls) outOfBlock;
+    for (auto& entry : snapshot.outOfBlockDeclarations) {
+        if (!validScope(entry.scope) || !entry.syntax || !entry.name || !uint32_t(entry.index))
+            return fail("invalid restored out-of-block declaration");
+        const NameSyntax* name = nullptr;
+        if (auto function = entry.syntax->as_if<FunctionDeclarationSyntax>())
+            name = function->prototype->name;
+        else if (auto constraint = entry.syntax->as_if<ConstraintDeclarationSyntax>())
+            name = constraint->name;
+        if (name != entry.name || entry.name->left->getLastToken().valueText() != entry.className ||
+            entry.name->right->getLastToken().valueText() != entry.declName)
+            return fail("out-of-block declaration name identity mismatch");
+        if (!outOfBlock
+                 .emplace(std::tuple{copy(entry.className), copy(entry.declName), entry.scope},
+                          std::tuple{entry.syntax, entry.name, entry.index, entry.used})
+                 .second)
+            return fail("duplicate restored out-of-block declaration");
+    }
+    decltype(compilation.referenceStatusMap) references;
+    for (auto& entry : snapshot.referenceUsage) {
+        if (!entry.syntax || (!entry.read && !entry.written) ||
+            !references.emplace(entry.syntax, std::pair{entry.read, entry.written}).second)
+            return fail("invalid restored reference usage");
+    }
+    compilation.externDefMap = std::move(externs);
+    compilation.outOfBlockDecls = std::move(outOfBlock);
+    compilation.referenceStatusMap = std::move(references);
+    return {};
+}
+
+} // namespace slang::serialization::detail

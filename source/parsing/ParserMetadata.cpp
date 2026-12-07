@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../serialization/ConstructionCounters.h"
 #include "slang/parsing/ParserMetadata.h"
 
 #include "slang/syntax/AllSyntax.h"
@@ -172,6 +173,7 @@ private:
 } // namespace
 
 ParserMetadata ParserMetadata::fromSyntax(const SyntaxNode& root) {
+    SLANG_NOTE_CONSTRUCTION(ParserMetadata);
     MetadataVisitor visitor;
     root.visit(visitor);
     return visitor.meta;

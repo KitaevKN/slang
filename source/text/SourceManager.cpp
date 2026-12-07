@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../serialization/ConstructionCounters.h"
 #include "slang/text/SourceManager.h"
 
 #include <string>
@@ -394,6 +395,14 @@ std::string_view SourceManager::getSourceText(BufferID buffer) const {
     return std::string_view(fd->mem.data(), fd->mem.size());
 }
 
+std::string_view SourceManager::getSourceOriginalText(BufferID buffer) const {
+    std::shared_lock<std::shared_mutex> lock(mutex);
+    auto info = getFileInfo(buffer, lock);
+    if (!info || !info->data)
+        return {};
+    return std::string_view(info->data->mem.data(), info->data->originalLength);
+}
+
 std::string_view SourceManager::getSourceLine(SourceLocation location) const {
     std::string_view text = getSourceText(location.buffer());
     if (text.empty())
@@ -463,12 +472,22 @@ SourceBuffer SourceManager::assignText(std::string_view path, std::string_view t
     if (buffer.empty() || buffer.back() != '\0')
         buffer.push_back('\0');
 
-    return assignBuffer(path, std::move(buffer), includedFrom, library);
+    return assignBufferImpl(path, std::move(buffer), text.size(), includedFrom, library);
 }
 
 SourceBuffer SourceManager::assignBuffer(std::string_view bufferPath, SmallVector<char>&& buffer,
                                          SourceLocation includedFrom,
                                          const SourceLibrary* library) {
+    if (buffer.empty() || buffer.back() != '\0')
+        SLANG_THROW(std::invalid_argument("source buffer must include a NUL sentinel"));
+    const auto originalLength = buffer.size() - 1;
+    return assignBufferImpl(bufferPath, std::move(buffer), originalLength, includedFrom, library);
+}
+
+SourceBuffer SourceManager::assignBufferImpl(std::string_view bufferPath,
+                                             SmallVector<char>&& buffer, size_t originalLength,
+                                             SourceLocation includedFrom,
+                                             const SourceLibrary* library) {
     // first see if we have this file cached
     fs::path path(bufferPath);
     auto pathStr = getU8Str(path);
@@ -482,7 +501,7 @@ SourceBuffer SourceManager::assignBuffer(std::string_view bufferPath, SmallVecto
     }
 
     return cacheBuffer(std::move(path), std::move(pathStr), includedFrom, library, UINT64_MAX,
-                       std::move(buffer));
+                       std::move(buffer), originalLength);
 }
 
 SourceManager::BufferOrError SourceManager::readSource(const fs::path& path,
@@ -671,6 +690,10 @@ size_t SourceManager::getMemoryUsage() const {
             total += entry.first->lineOffsets.capacity() * sizeof(size_t);
         }
     }
+    for (auto& file : importedFiles) {
+        total += file->mem.capacity();
+        total += file->lineOffsets.capacity() * sizeof(size_t);
+    }
     return total;
 }
 
@@ -753,6 +776,7 @@ SourceManager::BufferOrError SourceManager::openCached(const fs::path& fullPath,
     }
 
     // do the read
+    SLANG_NOTE_CONSTRUCTION(SourceRead);
     SmallVector<char> buffer;
     if (std::error_code ec = OS::readFile(absPath, buffer)) {
         std::unique_lock<std::shared_mutex> lock(mutex);
@@ -760,13 +784,18 @@ SourceManager::BufferOrError SourceManager::openCached(const fs::path& fullPath,
         return nonstd::make_unexpected(ec);
     }
 
+    // OS::readFile always appends a distinct sentinel, including for files
+    // whose original last byte is already NUL.
+    SLANG_ASSERT(!buffer.empty() && buffer.back() == '\0');
+    const auto originalLength = buffer.size() - 1;
     return cacheBuffer(std::move(absPath), std::move(pathStr), includedFrom, library, sortKey,
-                       std::move(buffer));
+                       std::move(buffer), originalLength);
 }
 
 SourceBuffer SourceManager::cacheBuffer(fs::path&& path, std::string&& pathStr,
                                         SourceLocation includedFrom, const SourceLibrary* library,
-                                        uint64_t sortKey, SmallVector<char>&& buffer) {
+                                        uint64_t sortKey, SmallVector<char>&& buffer,
+                                        size_t originalLength) {
     std::string name;
     if (!disableProximatePaths) {
         std::error_code ec;
@@ -782,7 +811,7 @@ SourceBuffer SourceManager::cacheBuffer(fs::path&& path, std::string&& pathStr,
 
     auto directory = &*directories.insert(path.parent_path()).first;
     auto fd = std::make_unique<FileData>(directory, std::move(name), std::move(buffer),
-                                         std::move(path));
+                                         std::move(path), originalLength);
 
     // Note: it's possible that insertion here fails due to another thread
     // racing against us to open and insert the same file. We do a lookup

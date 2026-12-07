@@ -14,6 +14,10 @@
 #include "slang/ast/symbols/VariableSymbols.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct NamedValueSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class AssertionPortSymbol;
@@ -47,6 +51,10 @@ protected:
     ValueExpressionBase(ExpressionKind kind, const ValueSymbol& symbol, SourceRange sourceRange) :
         Expression(kind, symbol.getType(), sourceRange), symbol(symbol) {}
 
+    ValueExpressionBase(ExpressionKind kind, const ValueSymbol& symbol, const Type& type,
+                        SourceRange sourceRange) :
+        Expression(kind, type, sourceRange), symbol(symbol) {}
+
     bool checkConstantBase(EvalContext& context) const;
 };
 
@@ -71,6 +79,10 @@ public:
     static bool isKind(ExpressionKind kind) { return kind == ExpressionKind::NamedValue; }
 
 private:
+    friend struct slang::serialization::detail::NamedValueSnapshotAccess;
+    struct RestoreTag {};
+    NamedValueExpression(const ValueSymbol& symbol, const Type& type, RestoreTag);
+
     bool checkConstant(EvalContext& context) const;
     void reportNonConstVariable(EvalContext& context) const;
 };

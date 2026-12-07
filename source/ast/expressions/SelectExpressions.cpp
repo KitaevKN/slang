@@ -7,6 +7,8 @@
 //------------------------------------------------------------------------------
 #include "slang/ast/expressions/SelectExpressions.h"
 
+#include "../../serialization/ConstructionCounters.h"
+
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/ASTVisitor.h"
 #include "slang/ast/Compilation.h"
@@ -169,6 +171,7 @@ bool requireLValueHelper(const T& expr, const ASTContext& context, SourceLocatio
 Expression& ElementSelectExpression::fromSyntax(Compilation& compilation, Expression& value,
                                                 const ExpressionSyntax& syntax,
                                                 SourceRange fullRange, const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(ElementSelectFromSyntax);
     // Selects of vectored nets are disallowed.
     checkForVectoredSelect(value, fullRange, context);
 
@@ -247,6 +250,7 @@ Expression& ElementSelectExpression::fromSyntax(Compilation& compilation, Expres
 Expression& ElementSelectExpression::fromConstant(const TypeProvider& typeProvider,
                                                   Expression& value, int32_t index,
                                                   const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(ElementSelectFromConstant);
     auto& indexExpr = IntegerLiteral::fromConstant(typeProvider, index);
     auto& resultType = getIndexedType(typeProvider, context, *value.type, indexExpr.sourceRange,
                                       value.sourceRange, false);
@@ -671,6 +675,7 @@ static bool checkRangeOverflow(ConstantRange range, TContext& context, SourceRan
 Expression& RangeSelectExpression::fromSyntax(Compilation& comp, Expression& value,
                                               const RangeSelectSyntax& syntax,
                                               SourceRange fullRange, const ASTContext& context) {
+    SLANG_NOTE_CONSTRUCTION(RangeSelectFromSyntax);
     // Left and right are either the extents of a part-select, in which case they must
     // both be constant, or the left hand side is the start and the right hand side is
     // the width of an indexed part select, in which case only the rhs need be constant.
@@ -910,6 +915,7 @@ Expression& RangeSelectExpression::fromSyntax(Compilation& comp, Expression& val
 Expression& RangeSelectExpression::fromConstant(const TypeProvider& typeProvider, Expression& value,
                                                 ConstantRange range, const ASTContext& context,
                                                 RangeSelectionKind selectionKind) {
+    SLANG_NOTE_CONSTRUCTION(RangeSelectFromConstant);
     auto& left = IntegerLiteral::fromConstant(typeProvider, range.left);
     auto& right = IntegerLiteral::fromConstant(typeProvider, range.right);
 
@@ -1222,6 +1228,8 @@ Expression& MemberAccessExpression::fromSelector(
     const ArrayOrRandomizeMethodExpressionSyntax* withClause, const ASTContext& context,
     bool isFromLookupChain, bool isDottedAccess) {
 
+    SLANG_NOTE_CONSTRUCTION(MemberAccessFromSelector);
+
     // If the selector name is invalid just give up early.
     if (selector.name.empty())
         return badExpr(comp, &expr);
@@ -1425,6 +1433,8 @@ Expression& MemberAccessExpression::fromSyntax(
     Compilation& compilation, const MemberAccessExpressionSyntax& syntax,
     const InvocationExpressionSyntax* invocation,
     const ArrayOrRandomizeMethodExpressionSyntax* withClause, const ASTContext& context) {
+
+    SLANG_NOTE_CONSTRUCTION(MemberAccessFromSyntax);
 
     auto name = syntax.name.valueText();
     Expression& lhs = selfDetermined(compilation, *syntax.left, context);

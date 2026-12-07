@@ -29,6 +29,10 @@ namespace slang::parsing {
 struct ParserMetadata;
 }
 
+namespace slang::serialization::detail {
+struct SyntaxTreeSnapshotAccess;
+}
+
 namespace slang::syntax {
 
 class SyntaxNode;
@@ -201,7 +205,7 @@ public:
     Diagnostics& diagnostics() { return diagnosticsBuffer; }
 
     /// Gets the allocator containing the memory for the parse tree.
-    BumpAllocator& allocator() { return alloc; }
+    BumpAllocator& allocator() { return *alloc; }
 
     /// Gets the source manager used to build the syntax tree.
     SourceManager& sourceManager() { return sourceMan; }
@@ -262,8 +266,17 @@ public:
     static SourceManager& getDefaultSourceManager();
 
 private:
+    friend struct serialization::detail::SyntaxTreeSnapshotAccess;
+
     SyntaxTree(SyntaxNode* root, const SourceLibrary* library, SourceManager& sourceManager,
                BumpAllocator&& alloc, Diagnostics&& diagnostics, parsing::ParserMetadata&& metadata,
+               parsing::PreprocessorMetadata&& preprocessorMetadata, Bag options);
+
+    // Imported trees can share immutable nodes from the same restored graph.
+    // This constructor takes already validated metadata and enum flags.
+    SyntaxTree(SyntaxNode* root, const SourceLibrary* library, SourceManager& sourceManager,
+               std::shared_ptr<BumpAllocator> alloc, Diagnostics&& diagnostics,
+               parsing::ParserMetadata&& metadata,
                parsing::PreprocessorMetadata&& preprocessorMetadata, Bag options);
 
     void markEnums();
@@ -276,7 +289,7 @@ private:
     SyntaxNode* rootNode;
     const SourceLibrary* library;
     SourceManager& sourceMan;
-    BumpAllocator alloc;
+    std::shared_ptr<BumpAllocator> alloc;
     Diagnostics diagnosticsBuffer;
     Bag options_;
     parsing::ParserMetadata metadata;

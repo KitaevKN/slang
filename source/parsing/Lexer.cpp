@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../serialization/ConstructionCounters.h"
 #include "slang/parsing/Lexer.h"
 
 #include <cmath>
@@ -239,6 +240,7 @@ Token Lexer::lex() {
 }
 
 Token Lexer::lex(KeywordVersion keywordVersion) {
+    SLANG_NOTE_CONSTRUCTION(Lexer);
     triviaBuffer.clear();
     lexTrivia<false>();
 

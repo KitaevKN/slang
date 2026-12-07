@@ -13,6 +13,10 @@
 #include "slang/diagnostics/Diagnostics.h"
 #include "slang/util/FlatMap.h"
 
+namespace slang::serialization::detail {
+struct CompilationRegistrationSnapshotAccess;
+}
+
 namespace slang::ast {
 
 /// A helper class that maintains a map of issued diagnostics keyed by
@@ -28,6 +32,7 @@ public:
     Diagnostics coalesce(const SourceManager* sourceManager);
 
 private:
+    friend struct serialization::detail::CompilationRegistrationSnapshotAccess;
     static void coalesceGroup(Diagnostics& results, DiagCode code,
                               std::vector<Diagnostic>& diagList);
 

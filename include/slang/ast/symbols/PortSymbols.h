@@ -12,6 +12,10 @@
 #include "slang/numeric/ConstantValue.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct PortSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class AttributeSymbol;
@@ -88,6 +92,7 @@ public:
     }
 
 private:
+    friend struct serialization::detail::PortSnapshotAccess;
     mutable const Type* type = nullptr;
     mutable const Expression* initializer = nullptr;
     mutable const Expression* internalExpr = nullptr;

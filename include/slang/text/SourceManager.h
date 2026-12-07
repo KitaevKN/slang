@@ -27,6 +27,10 @@ namespace slang {
 
 enum class DiagnosticSeverity;
 
+namespace serialization::detail {
+struct SourceSnapshotAccess;
+}
+
 template<typename T>
 concept IsLock = std::is_same_v<T, std::shared_lock<std::shared_mutex>> ||
                  std::is_same_v<T, std::unique_lock<std::shared_mutex>>;
@@ -192,6 +196,11 @@ public:
     /// Gets the actual source text for a given file buffer.
     std::string_view getSourceText(BufferID buffer) const;
 
+    /// Gets exactly the bytes supplied when a file buffer was created, excluding
+    /// only a separately appended runtime sentinel. A real final NUL is retained.
+    /// Returns an empty view for invalid buffers and macro expansion buffers.
+    std::string_view getSourceOriginalText(BufferID buffer) const;
+
     /// Gets the source text of the line containing @a location, without the
     /// trailing newline. Returns an empty view if the buffer is invalid or
     /// has no text. The returned view is backed by the buffer owned by this
@@ -222,6 +231,8 @@ public:
 
     /// Instead of loading source from a file, move it from text already in memory.
     /// Pretend it came from a file located at @a path.
+    /// The buffer must include a final NUL runtime sentinel; the preceding bytes
+    /// are the original source. Use assignText for text without a separate sentinel.
     SourceBuffer assignBuffer(std::string_view path, SmallVector<char>&& buffer,
                               SourceLocation includedFrom = SourceLocation(),
                               const SourceLibrary* library = nullptr);
@@ -330,6 +341,8 @@ public:
     size_t getMemoryUsage() const;
 
 private:
+    friend struct serialization::detail::SourceSnapshotAccess;
+
     // The file name set by a `line directive, both as we report it in diagnostics
     // and as it was written.
     struct LineDirectiveName {
@@ -356,14 +369,15 @@ private:
     struct FileData {
         const std::string name;                       // name of the file
         const SmallVector<char> mem;                  // file contents
+        const size_t originalLength;                  // excludes only an appended sentinel
         std::vector<size_t> lineOffsets;              // cache of compute line offsets
         const std::filesystem::path* const directory; // directory in which the file exists
         const std::filesystem::path fullPath;         // full path to the file
 
         FileData(const std::filesystem::path* directory, std::string name, SmallVector<char>&& data,
-                 std::filesystem::path fullPath) :
-            name(std::move(name)), mem(std::move(data)), directory(directory),
-            fullPath(std::move(fullPath)) {}
+                 std::filesystem::path fullPath, size_t originalLength) :
+            name(std::move(name)), mem(std::move(data)), originalLength(originalLength),
+            directory(directory), fullPath(std::move(fullPath)) {}
     };
 
     // Stores a pointer to file data along with information about where we included it.
@@ -424,6 +438,10 @@ private:
     // cache for file lookups; this holds on to the actual file data
     flat_hash_map<std::string, std::pair<std::unique_ptr<FileData>, std::error_code>> lookupCache;
 
+    // Imported snapshots have independent identities even when their paths match.
+    std::vector<std::unique_ptr<FileData>> importedFiles;
+    std::set<std::string> importedNames;
+
     // directories for system and user includes
     std::vector<std::filesystem::path> systemDirectories;
     std::vector<std::filesystem::path> userDirectories;
@@ -465,9 +483,12 @@ private:
 
     BufferOrError openCached(const std::filesystem::path& fullPath, SourceLocation includedFrom,
                              const SourceLibrary* library, uint64_t sortKey = UINT64_MAX);
+    SourceBuffer assignBufferImpl(std::string_view path, SmallVector<char>&& buffer,
+                                  size_t originalLength, SourceLocation includedFrom,
+                                  const SourceLibrary* library);
     SourceBuffer cacheBuffer(std::filesystem::path&& path, std::string&& pathStr,
                              SourceLocation includedFrom, const SourceLibrary* library,
-                             uint64_t sortKey, SmallVector<char>&& buffer);
+                             uint64_t sortKey, SmallVector<char>&& buffer, size_t originalLength);
 
     template<IsLock TLock>
     size_t getRawLineNumber(SourceLocation location, TLock& lock) const;

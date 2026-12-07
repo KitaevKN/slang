@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../../serialization/ConstructionCounters.h"
 #include "slang/ast/types/AllTypes.h"
 
 #include <fmt/format.h>
@@ -294,6 +295,7 @@ static bool isLiteralRange(const VariableDimensionSyntax& syntax) {
 
 void EnumType::declareValues(const Scope& scope, const EnumTypeSyntax& syntax,
                              function_ref<void(const Symbol&)> insertCB) {
+    SLANG_NOTE_CONSTRUCTION(EnumDeclaration);
     auto& comp = scope.getCompilation();
     ASTContext context(scope, LookupLocation::sourceOrdered);
 
@@ -670,6 +672,7 @@ EnumValueSymbol::EnumValueSymbol(std::string_view name, SourceLocation loc) :
 EnumValueSymbol& EnumValueSymbol::fromSyntax(Compilation& comp, const DeclaratorSyntax& syntax,
                                              const EnumDeclaration& declaration,
                                              std::optional<int32_t> index) {
+    SLANG_NOTE_CONSTRUCTION(EnumValue);
     std::string_view name = syntax.name.valueText();
     if (index && !name.empty()) {
         SLANG_ASSERT(index >= 0);

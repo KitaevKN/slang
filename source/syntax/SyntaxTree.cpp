@@ -21,10 +21,11 @@ using namespace parsing;
 SyntaxTree::SyntaxTree(SyntaxNode* root, SourceManager& sourceManager, BumpAllocator&& alloc,
                        const SourceLibrary* library,
                        const std::shared_ptr<SyntaxTree>& preTransform) :
-    rootNode(root), library(library), sourceMan(sourceManager), alloc(std::move(alloc)),
+    rootNode(root), library(library), sourceMan(sourceManager),
+    alloc(std::make_shared<BumpAllocator>(std::move(alloc))),
     metadata(ParserMetadata::fromSyntax(*root)) {
     if (preTransform && !metadata.eofToken)
-        metadata.eofToken = preTransform->getMetadata().eofToken.deepClone(this->alloc);
+        metadata.eofToken = preTransform->getMetadata().eofToken.deepClone(*this->alloc);
 
     markEnums();
 }
@@ -120,10 +121,19 @@ SourceManager& SyntaxTree::getDefaultSourceManager() {
 SyntaxTree::SyntaxTree(SyntaxNode* root, const SourceLibrary* library, SourceManager& sourceManager,
                        BumpAllocator&& alloc, Diagnostics&& diagnostics, ParserMetadata&& metadata,
                        PreprocessorMetadata&& preprocessorMetadata, Bag options) :
+    SyntaxTree(root, library, sourceManager, std::make_shared<BumpAllocator>(std::move(alloc)),
+               std::move(diagnostics), std::move(metadata), std::move(preprocessorMetadata),
+               std::move(options)) {
+    markEnums();
+}
+
+SyntaxTree::SyntaxTree(SyntaxNode* root, const SourceLibrary* library, SourceManager& sourceManager,
+                       std::shared_ptr<BumpAllocator> alloc, Diagnostics&& diagnostics,
+                       ParserMetadata&& metadata, PreprocessorMetadata&& preprocessorMetadata,
+                       Bag options) :
     rootNode(root), library(library), sourceMan(sourceManager), alloc(std::move(alloc)),
     diagnosticsBuffer(std::move(diagnostics)), options_(std::move(options)),
     metadata(std::move(metadata)), preprocessorMetadata(std::move(preprocessorMetadata)) {
-    markEnums();
 }
 
 void SyntaxTree::markEnums() {

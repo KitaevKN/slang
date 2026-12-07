@@ -7,6 +7,8 @@
 //------------------------------------------------------------------------------
 #include "slang/ast/Patterns.h"
 
+#include "../serialization/ConstructionCounters.h"
+
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/ASTVisitor.h"
 #include "slang/ast/Compilation.h"
@@ -49,6 +51,7 @@ using namespace syntax;
 
 Pattern& Pattern::bind(const ASTContext& context, const syntax::PatternSyntax& syntax,
                        const Type& targetType) {
+    SLANG_NOTE_CONSTRUCTION(PatternBind);
     Pattern* result;
     switch (syntax.kind) {
         case SyntaxKind::ParenthesizedPattern:
@@ -82,6 +85,7 @@ Pattern& Pattern::bind(const ASTContext& context, const syntax::PatternSyntax& s
 bool Pattern::createPatternVars(const ASTContext& context, const PatternSyntax& patternSyntax,
                                 const ExpressionSyntax& condSyntax,
                                 SmallVector<const PatternVarSymbol*>& results) {
+    SLANG_NOTE_CONSTRUCTION(PatternVars);
     auto& expr = Expression::bind(condSyntax, context);
     return createPatternVars(context, patternSyntax, *expr.type, results);
 }
@@ -89,6 +93,7 @@ bool Pattern::createPatternVars(const ASTContext& context, const PatternSyntax& 
 bool Pattern::createPatternVars(const ASTContext& context, const PatternSyntax& syntax,
                                 const Type& targetType,
                                 SmallVector<const PatternVarSymbol*>& results) {
+    SLANG_NOTE_CONSTRUCTION(PatternVars);
     switch (syntax.kind) {
         case SyntaxKind::ParenthesizedPattern:
             return createPatternVars(context, *syntax.as<ParenthesizedPatternSyntax>().pattern,

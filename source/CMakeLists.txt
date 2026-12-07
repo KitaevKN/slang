@@ -51,6 +51,25 @@ add_custom_command(
           ${SCRIPTS_DIR}/systemnames.txt
   COMMENT "Generating syntax")
 
+# Generate native syntax restore hooks from the existing syntax definitions.
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/SlcuSyntaxSnapshot.inc
+  COMMAND ${Python_EXECUTABLE} ${SCRIPTS_DIR}/slcu_syntax_gen.py
+          --syntax-dir ${SCRIPTS_DIR} --out ${CMAKE_CURRENT_BINARY_DIR}/SlcuSyntaxSnapshot.inc
+  DEPENDS ${SCRIPTS_DIR}/slcu_syntax_gen.py ${SCRIPTS_DIR}/syntax_gen.py
+          ${SCRIPTS_DIR}/syntax.txt
+  COMMENT "Generating SLCU native syntax restoration")
+
+# Generate the single-source SLCU kind registry.
+add_custom_command(
+  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/SlcuRecordKind.h
+         ${CMAKE_CURRENT_BINARY_DIR}/SlcuRecordRegistry.inc
+         ${CMAKE_CURRENT_BINARY_DIR}/SlcuWireEnums.h
+  COMMAND ${Python_EXECUTABLE} ${SCRIPTS_DIR}/slcu_schema_gen.py
+          --schema ${SCRIPTS_DIR}/slcu-schema.json --out ${CMAKE_CURRENT_BINARY_DIR}
+  DEPENDS ${SCRIPTS_DIR}/slcu_schema_gen.py ${SCRIPTS_DIR}/slcu-schema.json
+  COMMENT "Generating SLCU record schema")
+
 # Generate version header
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/util/VersionInfo.cpp.in
                ${CMAKE_CURRENT_BINARY_DIR}/VersionInfo.cpp @ONLY)
@@ -91,6 +110,202 @@ add_library(
   numeric/ConstantValue.cpp
   numeric/SVInt.cpp
   numeric/Time.cpp
+  serialization/IntegerCodec.cpp
+  serialization/CompiledUnitContainer.cpp
+  serialization/CompilerCompatibility.cpp
+  serialization/RecordReader.cpp
+  serialization/RecordWriter.cpp
+  serialization/PrimitiveRecords.cpp
+  serialization/SourceSnapshot.cpp
+  serialization/SourceGraph.cpp
+  serialization/SourceGraphCodec.cpp
+  serialization/SourceGraphReader.cpp
+  serialization/SourceRecords.cpp
+  serialization/TokenSnapshot.cpp
+  serialization/TokenRecords.cpp
+  serialization/TokenValueCodec.cpp
+  serialization/SyntaxSnapshot.cpp
+  serialization/SyntaxRecords.cpp
+  serialization/SyntaxValueCodec.cpp
+  serialization/SyntaxGraph.cpp
+  serialization/SyntaxGraphCapture.cpp
+  serialization/SyntaxGraphCodec.cpp
+  serialization/SyntaxGraphReader.cpp
+  serialization/ParserMetadataCodec.cpp
+  serialization/PreprocessorMetadataCodec.cpp
+  serialization/MetadataRecords.cpp
+  serialization/SyntaxTreeSnapshot.cpp
+  serialization/TreeMetadataRecords.cpp
+  serialization/SyntaxTreeGraph.cpp
+  serialization/SyntaxTreeGraphCapture.cpp
+  serialization/SyntaxTreeGraphCodec.cpp
+  serialization/SyntaxOptions.cpp
+  serialization/SyntaxOptionsRecords.cpp
+  serialization/RecordStringTable.cpp
+  serialization/References.cpp
+  serialization/DiagnosticCodec.cpp
+  serialization/DiagnosticRecords.cpp
+  serialization/ConstantValueCodec.cpp
+  serialization/ValueGraph.cpp
+  serialization/RecordValueTable.cpp
+  serialization/ScopeSnapshot.cpp
+  serialization/ScopeRecords.cpp
+  serialization/ScopeCodec.cpp
+  serialization/DefinitionRegistrySnapshot.cpp
+  serialization/DefinitionRegistryRecords.cpp
+  serialization/DefinitionRegistryCodec.cpp
+  serialization/CompilationRegistrationSnapshot.cpp
+  serialization/RegistrationRecords.cpp
+  serialization/RegistrationCodec.cpp
+  serialization/CompilationDiagnosticState.cpp
+  serialization/CompilationSyntaxRecords.cpp
+  serialization/CompilationSyntaxCodec.cpp
+  serialization/AttributeSnapshot.cpp
+  serialization/AttributeRecords.cpp
+  serialization/AttributeCodec.cpp
+  serialization/SymbolSnapshot.cpp
+  serialization/SymbolRecords.cpp
+  serialization/SymbolCodec.cpp
+  serialization/DeclaredTypeSnapshot.cpp
+  serialization/DeclaredTypeRecords.cpp
+  serialization/DeclaredTypeCodec.cpp
+  serialization/DimensionRecords.cpp
+  serialization/DimensionCodec.cpp
+  serialization/CompilationUnitSnapshot.cpp
+  serialization/CompilationUnitRecords.cpp
+  serialization/CompilationUnitCodec.cpp
+  serialization/ParameterRecords.cpp
+  serialization/ParameterCodec.cpp
+  serialization/DefinitionRecords.cpp
+  serialization/DefinitionCodec.cpp
+  serialization/ObjectTable.cpp
+  serialization/RestoredSymbolTable.cpp
+  serialization/BuiltinSymbols.cpp
+  serialization/BuiltinDeclaredTypes.cpp
+  serialization/BuiltinSubroutines.cpp
+  serialization/SyntaxTreeRecords.cpp
+  serialization/SyntaxTreeCodec.cpp
+  serialization/SyntaxTreeCapture.cpp
+  serialization/SyntaxTreeRestore.cpp
+  serialization/SemanticCapture.cpp
+  serialization/SemanticGraphCapture.cpp
+  serialization/SemanticGraphRestore.cpp
+  serialization/SemanticRestore.cpp
+  serialization/VariableRecords.cpp
+  serialization/VariableCodec.cpp
+  serialization/ClassPropertyRecords.cpp
+  serialization/ClassPropertyCodec.cpp
+  serialization/FormalArgumentRecords.cpp
+  serialization/FormalArgumentCodec.cpp
+  serialization/SubroutineSnapshot.cpp
+  serialization/MethodPrototypeSnapshot.cpp
+  serialization/MethodPrototypeRecords.cpp
+  serialization/MethodPrototypeCodec.cpp
+  serialization/SubroutineRecords.cpp
+  serialization/SubroutineCodec.cpp
+  serialization/StatementBlockSnapshot.cpp
+  serialization/StatementBlockRecords.cpp
+  serialization/StatementBlockCodec.cpp
+  serialization/PortSnapshot.cpp
+  serialization/PortRecords.cpp
+  serialization/PortCodec.cpp
+  serialization/NetSnapshot.cpp
+  serialization/NetTypeSnapshot.cpp
+  serialization/NetTypeRecords.cpp
+  serialization/NetTypeCodec.cpp
+  serialization/NetTypeGraph.cpp
+  serialization/NetRecords.cpp
+  serialization/NetCodec.cpp
+  serialization/ValueSymbolCodec.cpp
+  serialization/ImportSnapshot.cpp
+  serialization/ImportRecords.cpp
+  serialization/ImportCodec.cpp
+  serialization/DeferredMemberRecords.cpp
+  serialization/DeferredMemberCodec.cpp
+  serialization/PackageSnapshot.cpp
+  serialization/PackageRecords.cpp
+  serialization/PackageCodec.cpp
+  serialization/EnumSnapshot.cpp
+  serialization/EnumTypeSnapshot.cpp
+  serialization/ArrayTypeSnapshot.cpp
+  serialization/ArrayTypeRecords.cpp
+  serialization/ArrayTypeCodec.cpp
+  serialization/EnumTypeRecords.cpp
+  serialization/EnumTypeCodec.cpp
+  serialization/EnumRecords.cpp
+  serialization/EnumCodec.cpp
+  serialization/EnumGraph.cpp
+  serialization/CompilationEnumState.cpp
+  serialization/CompilationTypeState.cpp
+  serialization/CompilationTypeSnapshot.cpp
+  serialization/CompilationVectorState.cpp
+  serialization/CompilationVectorSnapshot.cpp
+  serialization/FieldRecords.cpp
+  serialization/FieldCodec.cpp
+  serialization/StructUnionTypeSnapshot.cpp
+  serialization/StructUnionTypeRecords.cpp
+  serialization/StructUnionTypeCodec.cpp
+  serialization/StructUnionTypeGraph.cpp
+  serialization/ExpressionSnapshot.cpp
+  serialization/LiteralSnapshot.cpp
+  serialization/LiteralRecords.cpp
+  serialization/LiteralCodec.cpp
+  serialization/InvalidExpressionCodec.cpp
+  serialization/NamedValueSnapshot.cpp
+  serialization/NamedValueCodec.cpp
+  serialization/TypeExpressionSnapshot.cpp
+  serialization/TypeExpressionCodec.cpp
+  serialization/BinaryExpressionCodec.cpp
+  serialization/UnaryExpressionCodec.cpp
+  serialization/ConversionExpressionRecords.cpp
+  serialization/ConversionExpressionSnapshot.cpp
+  serialization/ConversionExpressionCodec.cpp
+  serialization/ConditionalExpressionRecords.cpp
+  serialization/ConditionalExpressionSnapshot.cpp
+  serialization/ConcatenationSnapshot.cpp
+  serialization/ConcatenationRecords.cpp
+  serialization/ConcatenationCodec.cpp
+  serialization/SelectExpressionSnapshot.cpp
+  serialization/SelectExpressionRecords.cpp
+  serialization/SelectExpressionCodec.cpp
+  serialization/MemberAccessExpressionSnapshot.cpp
+  serialization/MemberAccessExpressionCodec.cpp
+  serialization/TaggedUnionExpressionSnapshot.cpp
+  serialization/TaggedUnionExpressionCodec.cpp
+  serialization/ConditionalExpressionCodec.cpp
+  serialization/PatternSnapshot.cpp
+  serialization/PatternRecords.cpp
+  serialization/PatternCodec.cpp
+  serialization/PatternVarRecords.cpp
+  serialization/PatternVarCodec.cpp
+  serialization/PatternVarGraph.cpp
+  serialization/LinkedListGraph.cpp
+  serialization/ExpressionGraph.cpp
+  serialization/ExpressionRecords.cpp
+  serialization/ExpressionCodec.cpp
+  serialization/TransparentMemberCodec.cpp
+  serialization/ParameterSymbolSnapshot.cpp
+  serialization/ParameterSymbolRecords.cpp
+  serialization/ParameterSymbolCodec.cpp
+  serialization/TypeSnapshot.cpp
+  serialization/ClassTypeSnapshot.cpp
+  serialization/ClassTypeRecords.cpp
+  serialization/ClassTypeCodec.cpp
+  serialization/ClassTypeGraph.cpp
+  serialization/TypeAliasSnapshot.cpp
+  serialization/TypeAliasRecords.cpp
+  serialization/TypeAliasCodec.cpp
+  serialization/ForwardingTypedefSnapshot.cpp
+  serialization/ForwardingTypedefRecords.cpp
+  serialization/ForwardingTypedefCodec.cpp
+  serialization/ForwardingTypedefGraph.cpp
+  serialization/TypeParameterRecords.cpp
+  serialization/TypeParameterCodec.cpp
+  serialization/TypeParameterSnapshot.cpp
+  ${CMAKE_CURRENT_BINARY_DIR}/SlcuSyntaxSnapshot.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/SlcuRecordKind.h
+  ${CMAKE_CURRENT_BINARY_DIR}/SlcuRecordRegistry.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/SlcuWireEnums.h
   parsing/Lexer.cpp
   parsing/LexerFacts.cpp
   parsing/NumberParser.cpp
@@ -128,6 +343,59 @@ add_library(
   util/Util.cpp)
 
 add_subdirectory(ast)
+
+include(${PROJECT_SOURCE_DIR}/cmake/SlcuCompatibility.cmake)
+if(SLANG_USE_SYSTEM_FMT)
+  slang_manifest_header_dependency(slcu_fmt_headers fmt::fmt fmt)
+else()
+  slang_manifest_header_dependency(slcu_fmt_headers fmt::fmt-header-only fmt)
+endif()
+slang_manifest_header_dependency(slcu_toml_headers tomlplusplus::tomlplusplus "toml++")
+if(SLANG_USE_SYSTEM_BOOST)
+  slang_manifest_header_dependency(slcu_boost_headers Boost::headers boost)
+else()
+  set(slcu_boost_headers "${boost_regex_SOURCE_DIR}/include/boost")
+endif()
+
+# The manifest helper classifies global and per-configuration compiler options.
+# Allocation and thread selection do not change the stored semantic model.
+slang_add_compatibility_manifest(
+  slang_slang ROOT "${PROJECT_SOURCE_DIR}" OUTPUT "${CMAKE_CURRENT_BINARY_DIR}"
+  FEATURES "language=c++20" "compiler=${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}"
+           "system=${CMAKE_SYSTEM_NAME}" "processor=${CMAKE_SYSTEM_PROCESSOR}"
+           "byte-order=${CMAKE_CXX_BYTE_ORDER}" "word-bytes=${CMAKE_SIZEOF_VOID_P}"
+           "fuzz=${SLANG_FUZZ_TARGET}"
+  DEPENDENCIES "fmt=${slcu_fmt_headers}" "boost=${slcu_boost_headers}"
+               "tomlplusplus=${slcu_toml_headers}")
+
+# Observe native construction only in test builds, without changing production
+# objects or making test hooks part of the installed API.
+if(SLANG_INCLUDE_TESTS)
+  target_sources(slang_slang PRIVATE serialization/ConstructionCounters.cpp)
+  set_property(SOURCE
+    parsing/Parser.cpp
+    parsing/Lexer.cpp
+    parsing/Preprocessor.cpp
+    parsing/ParserMetadata.cpp
+    ast/Compilation.cpp
+    ast/Scope.cpp
+    ast/types/AllTypes.cpp
+    ast/expressions/LiteralExpressions.cpp
+    ast/expressions/MiscExpressions.cpp
+    ast/expressions/OperatorExpressions.cpp
+    ast/expressions/SelectExpressions.cpp
+    ast/expressions/ConversionExpression.cpp
+    ast/Patterns.cpp
+    ast/symbols/CompilationUnitSymbols.cpp
+    ast/symbols/VariableSymbols.cpp
+    ast/symbols/ParameterSymbols.cpp
+    text/SourceManager.cpp
+    serialization/ConstructionCounters.cpp
+    serialization/SymbolSnapshot.cpp
+    serialization/ExpressionSnapshot.cpp
+    serialization/CompilationRegistrationSnapshot.cpp
+    APPEND PROPERTY COMPILE_DEFINITIONS SLANG_SLCU_TEST_HOOKS)
+endif()
 
 add_library(slang::slang ALIAS slang_slang)
 set_target_properties(

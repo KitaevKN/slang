@@ -5,7 +5,10 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../serialization/ConstructionCounters.h"
 #include "slang/ast/Scope.h"
+
+#include "../serialization/DeferredMemberSnapshot.h"
 
 #include "slang/ast/Compilation.h"
 #include "slang/ast/Expression.h"
@@ -47,6 +50,40 @@ public:
         Symbol(SymbolKind::DeferredMember, "", SourceLocation()), node(node) {}
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::DeferredMember; }
+
+    static bool accepts(SyntaxKind kind) {
+        switch (kind) {
+            case SyntaxKind::HierarchyInstantiation:
+            case SyntaxKind::PrimitiveInstantiation:
+            case SyntaxKind::CheckerInstantiation:
+            case SyntaxKind::AnsiPortList:
+            case SyntaxKind::NonAnsiPortList:
+            case SyntaxKind::IfGenerate:
+            case SyntaxKind::CaseGenerate:
+            case SyntaxKind::LoopGenerate:
+            case SyntaxKind::GenerateBlock:
+            case SyntaxKind::ContinuousAssign:
+            case SyntaxKind::ClockingItem:
+            case SyntaxKind::DefaultClockingReference:
+            case SyntaxKind::DefaultDisableDeclaration:
+            case SyntaxKind::SpecifyBlock:
+            case SyntaxKind::CoverCross:
+            case SyntaxKind::NetAlias:
+            case SyntaxKind::BindDirective:
+            case SyntaxKind::ClockingDeclaration:
+            case SyntaxKind::UserDefinedNetDeclaration:
+            case SyntaxKind::PortDeclaration:
+            case SyntaxKind::ModportDeclaration:
+            case SyntaxKind::DataDeclaration:
+            case SyntaxKind::ModuleDeclaration:
+            case SyntaxKind::ProgramDeclaration:
+            case SyntaxKind::ClassMethodDeclaration:
+            case SyntaxKind::ClassMethodPrototype:
+                return true;
+            default:
+                return false;
+        }
+    }
 };
 
 } // namespace
@@ -193,6 +230,7 @@ void Scope::addDiags(const Diagnostics& diags) const {
 }
 
 void Scope::addMembers(const SyntaxNode& syntax) {
+    SLANG_NOTE_CONSTRUCTION(AddMembers);
     addEnumMembers(syntax);
 
     switch (syntax.kind) {
@@ -791,6 +829,7 @@ void Scope::addEnumChildren(const SyntaxNode& syntax) {
 }
 
 void Scope::addDeferredMembers(const SyntaxNode& syntax) {
+    SLANG_ASSERT(DeferredMemberSymbol::accepts(syntax.kind));
     auto sym = compilation.emplace<DeferredMemberSymbol>(syntax);
     addMember(*sym);
     setNeedElaboration();
@@ -1778,3 +1817,47 @@ static bool declaresModportExports(const ModportDeclarationSyntax& syntax) {
 }
 
 } // namespace slang::ast
+
+namespace slang::serialization::detail {
+
+nonstd::expected<DeferredMemberSnapshot, std::string> DeferredMemberSnapshotAccess::capture(
+    const ast::Compilation& compilation, const ast::Symbol& symbol) {
+    if (symbol.kind != ast::SymbolKind::DeferredMember)
+        return nonstd::make_unexpected("symbol is not a deferred member"s);
+    auto& node = symbol.as<DeferredMemberSymbol>().node;
+    if (!DeferredMemberSymbol::accepts(node.kind))
+        return nonstd::make_unexpected("unsupported deferred member syntax"s);
+    return DeferredMemberSnapshot{SymbolSnapshotAccess::capture(compilation, symbol), &node};
+}
+
+nonstd::expected<ast::Symbol*, std::string> DeferredMemberSnapshotAccess::allocate(
+    ast::Compilation& compilation, const syntax::SyntaxNode& node) {
+    if (compilation.isFrozen() || !DeferredMemberSymbol::accepts(node.kind))
+        return nonstd::make_unexpected("invalid deferred member allocation state"s);
+    return compilation.emplace<DeferredMemberSymbol>(node);
+}
+
+nonstd::expected<void, std::string> DeferredMemberSnapshotAccess::restore(
+    ast::Compilation& compilation, ast::Symbol& symbol, const DeferredMemberSnapshot& snapshot) {
+    if (compilation.isFrozen() || snapshot.common.kind != ast::SymbolKind::DeferredMember ||
+        symbol.kind != ast::SymbolKind::DeferredMember || symbol.getParentScope() ||
+        !snapshot.node || !DeferredMemberSymbol::accepts(snapshot.node->kind) ||
+        &symbol.as<DeferredMemberSymbol>().node != snapshot.node)
+        return nonstd::make_unexpected("invalid deferred member restore state"s);
+    return SymbolSnapshotAccess::restore(compilation, symbol, snapshot.common);
+}
+
+nonstd::expected<ast::Symbol*, std::string> DeferredMemberSnapshotAccess::restore(
+    ast::Compilation& compilation, const DeferredMemberSnapshot& snapshot) {
+    if (!snapshot.node)
+        return nonstd::make_unexpected("missing deferred member syntax"s);
+    auto symbol = allocate(compilation, *snapshot.node);
+    if (!symbol)
+        return nonstd::make_unexpected(symbol.error());
+    auto result = restore(compilation, **symbol, snapshot);
+    if (!result)
+        return nonstd::make_unexpected(result.error());
+    return *symbol;
+}
+
+} // namespace slang::serialization::detail

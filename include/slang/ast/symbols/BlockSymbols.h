@@ -13,6 +13,10 @@
 #include "slang/syntax/SyntaxFwd.h"
 #include "slang/util/Function.h"
 
+namespace slang::serialization::detail {
+struct StatementBlockSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class Expression;
@@ -68,6 +72,7 @@ public:
 
 private:
     friend Scope;
+    friend struct serialization::detail::StatementBlockSnapshotAccess;
 
     void elaborateVariables(function_ref<void(const Symbol&)> insertCB) const;
 

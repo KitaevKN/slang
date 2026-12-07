@@ -10,6 +10,10 @@
 #include "slang/ast/Expression.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct SelectExpressionSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class TypeProvider;
@@ -62,6 +66,7 @@ public:
     }
 
 private:
+    friend struct serialization::detail::SelectExpressionSnapshotAccess;
     Expression* value_;
     const Expression* selector_;
     bool warnedAboutIndex = false;
@@ -128,6 +133,7 @@ private:
     const Expression* right_;
     RangeSelectionKind selectionKind;
     bool warnedAboutRange = false;
+    friend struct serialization::detail::SelectExpressionSnapshotAccess;
 };
 
 /// Represents an access of a structure variable's members.

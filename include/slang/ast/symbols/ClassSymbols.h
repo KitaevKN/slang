@@ -16,6 +16,10 @@
 #include "slang/util/FlatMap.h"
 #include "slang/util/Function.h"
 
+namespace slang::serialization::detail {
+struct ClassTypeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class ASTContext;
@@ -199,6 +203,8 @@ private:
     void computeSize() const;
     void computeCycles() const;
 
+    friend struct serialization::detail::ClassTypeSnapshotAccess;
+
     mutable const Type* baseClass = nullptr;
     mutable const Symbol* baseConstructor = nullptr;
     mutable const ForwardingTypedefSymbol* firstForward = nullptr;
@@ -209,7 +215,7 @@ private:
     mutable std::optional<bool> cachedHasCycles;
     mutable uint32_t specializationDepth = 0;
     mutable bool resolvingBaseClass = false;
-    SymbolIndex headerIndex;
+    SymbolIndex headerIndex{0};
 };
 
 namespace detail {

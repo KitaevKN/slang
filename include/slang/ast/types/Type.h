@@ -12,6 +12,10 @@
 #include "slang/syntax/SyntaxNode.h"
 #include "slang/util/LanguageVersion.h"
 
+namespace slang::serialization::detail {
+struct TypeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class Compilation;
@@ -388,6 +392,8 @@ protected:
     mutable const Type* canonical;
 
 private:
+    friend struct serialization::detail::TypeSnapshotAccess;
+
     void resolveCanonical() const;
 
     static const Type& lookupNamedType(Compilation& compilation, const syntax::NameSyntax& syntax,

@@ -23,6 +23,10 @@ class SyntaxNode;
 
 } // namespace slang::syntax
 
+namespace slang::serialization::detail {
+struct ScopeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class ASTContext;
@@ -282,6 +286,7 @@ protected:
 
 private:
     friend class Compilation;
+    friend struct serialization::detail::ScopeSnapshotAccess;
 
     void addDeferredMembers(const syntax::SyntaxNode& syntax);
     void linkMember(const Symbol* member, const Symbol* at, bool incrementIndex) const;

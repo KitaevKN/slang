@@ -11,6 +11,11 @@
 #include "slang/ast/symbols/ValueSymbol.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct ParameterSymbolSnapshotAccess;
+struct TypeParameterSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class Compilation;
@@ -80,6 +85,7 @@ public:
     void serializeTo(ASTSerializer& serializer) const;
 
 private:
+    friend struct serialization::detail::ParameterSymbolSnapshotAccess;
     mutable const ConstantValue* value = nullptr;
     mutable bool fromStringLit = false;
     mutable bool needsCoercion = false;
@@ -111,6 +117,11 @@ public:
     void serializeTo(ASTSerializer& serializer) const;
 
 private:
+    friend struct serialization::detail::TypeParameterSnapshotAccess;
+    struct RestoreTag {};
+    TypeParameterSymbol(SourceLocation loc, bool isLocal, bool isPort,
+                        ForwardTypeRestriction restriction, Type& alias, RestoreTag);
+
     Type* typeAlias;
 };
 

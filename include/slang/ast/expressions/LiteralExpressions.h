@@ -171,6 +171,8 @@ class SLANG_EXPORT StringLiteral final : public Expression {
 public:
     StringLiteral(const Type& type, std::string_view value, std::string_view rawValue,
                   ConstantValue& intVal, SourceRange sourceRange);
+    StringLiteral(const Type& type, std::string_view value, std::string_view rawValue,
+                  const ConstantValue& intVal, SourceRange sourceRange);
 
     /// Gets the value of the literal.
     std::string_view getValue() const { return value; }
@@ -194,7 +196,7 @@ public:
 private:
     std::string_view value;
     std::string_view rawValue;
-    ConstantValue* intStorage;
+    const ConstantValue* intStorage;
 };
 
 } // namespace slang::ast

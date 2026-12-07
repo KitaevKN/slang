@@ -12,6 +12,11 @@
 #include "slang/syntax/SyntaxFwd.h"
 #include "slang/util/Enum.h"
 
+namespace slang::serialization::detail {
+struct SubroutineSnapshotAccess;
+struct MethodPrototypeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class FormalArgumentSymbol;
@@ -179,6 +184,7 @@ public:
     decltype(auto) visitStmts(TVisitor&& visitor) const;
 
 private:
+    friend struct serialization::detail::SubroutineSnapshotAccess;
     void addThisVar(const Type& type);
     void checkConstReassignment(const ASTContext& context, const Statement& body) const;
 
@@ -251,6 +257,7 @@ public:
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::MethodPrototype; }
 
 private:
+    friend struct serialization::detail::MethodPrototypeSnapshotAccess;
     static MethodPrototypeSymbol& createForModport(const Scope& scope,
                                                    const syntax::SyntaxNode& syntax,
                                                    parsing::Token nameToken, bool isExport);

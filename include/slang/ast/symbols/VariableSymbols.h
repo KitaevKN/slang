@@ -13,6 +13,12 @@
 #include "slang/ast/symbols/ValueSymbol.h"
 #include "slang/syntax/SyntaxFwd.h"
 
+namespace slang::serialization::detail {
+struct NetSnapshotAccess;
+struct FormalArgumentSnapshotAccess;
+struct PatternVarSnapshotAccess;
+} // namespace slang::serialization::detail
+
 namespace slang::ast {
 
 class AssertionPortSymbol;
@@ -135,6 +141,7 @@ public:
     }
 
 private:
+    friend struct serialization::detail::FormalArgumentSnapshotAccess;
     const VariableSymbol* mergedVar = nullptr;
     const syntax::ExpressionSyntax* defaultValSyntax = nullptr;
     mutable const Expression* defaultVal = nullptr;
@@ -208,6 +215,11 @@ public:
     }
 
 private:
+    friend struct serialization::detail::NetSnapshotAccess;
+    struct RestoreTag {};
+    NetSymbol(SourceLocation loc, const NetType& netType, RestoreTag) :
+        ValueSymbol(SymbolKind::Net, "", loc), netType(netType) {}
+
     mutable std::optional<const TimingControl*> delay;
 };
 
@@ -271,6 +283,11 @@ public:
     void serializeTo(ASTSerializer&) const {}
 
     static bool isKind(SymbolKind kind) { return kind == SymbolKind::PatternVar; }
+
+private:
+    friend struct serialization::detail::PatternVarSnapshotAccess;
+    struct RestoreTag {};
+    explicit PatternVarSymbol(RestoreTag);
 };
 
 /// Represents a clocking block signal.

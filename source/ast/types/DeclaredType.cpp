@@ -32,8 +32,9 @@ namespace slang::ast {
 using namespace parsing;
 using namespace syntax;
 
-static const Expression* NoInitializer = reinterpret_cast<const Expression*>(UINTPTR_MAX);
-static const Expression* BindingInitializer = reinterpret_cast<const Expression*>(UINTPTR_MAX - 1);
+const Expression* DeclaredType::NoInitializer = reinterpret_cast<const Expression*>(UINTPTR_MAX);
+const Expression* DeclaredType::BindingInitializer = reinterpret_cast<const Expression*>(
+    UINTPTR_MAX - 1);
 
 DeclaredType::DeclaredType(const Symbol& parent, bitmask<DeclaredTypeFlags> flags) :
     parent(parent), flags(flags), overrideIndex(0), evaluating(false), hasLink(false) {

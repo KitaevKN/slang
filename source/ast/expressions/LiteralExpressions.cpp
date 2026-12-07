@@ -7,6 +7,8 @@
 //------------------------------------------------------------------------------
 #include "slang/ast/expressions/LiteralExpressions.h"
 
+#include "../../serialization/ConstructionCounters.h"
+
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/Compilation.h"
 #include "slang/ast/EvalContext.h"
@@ -39,6 +41,7 @@ void IntegerLiteral::setValue(BumpAllocator& alloc, const SVInt& value) {
 }
 
 Expression& IntegerLiteral::fromSyntax(Compilation& comp, const LiteralExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     SLANG_ASSERT(syntax.kind == SyntaxKind::IntegerLiteralExpression);
 
     const Type* type;
@@ -64,6 +67,7 @@ Expression& IntegerLiteral::fromSyntax(Compilation& comp, const LiteralExpressio
 
 Expression& IntegerLiteral::fromSyntax(Compilation& compilation,
                                        const IntegerVectorExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     const SVInt& value = syntax.value.intValue();
 
     bitmask<IntegralFlags> flags;
@@ -147,6 +151,7 @@ void IntegerLiteral::serializeTo(ASTSerializer& serializer) const {
 
 Expression& RealLiteral::fromSyntax(Compilation& compilation,
                                     const LiteralExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     SLANG_ASSERT(syntax.kind == SyntaxKind::RealLiteralExpression);
 
     return *compilation.emplace<RealLiteral>(compilation.getRealType(), syntax.literal.realValue(),
@@ -167,6 +172,7 @@ void RealLiteral::serializeTo(ASTSerializer& serializer) const {
 
 Expression& TimeLiteral::fromSyntax(const ASTContext& context,
                                     const LiteralExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     SLANG_ASSERT(syntax.kind == SyntaxKind::TimeLiteralExpression);
 
     // The provided value needs to be scaled to the current scope's time units
@@ -195,6 +201,7 @@ void TimeLiteral::serializeTo(ASTSerializer& serializer) const {
 
 Expression& UnbasedUnsizedIntegerLiteral::fromSyntax(Compilation& compilation,
                                                      const LiteralExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     SLANG_ASSERT(syntax.kind == SyntaxKind::UnbasedUnsizedLiteralExpression);
 
     // UnsizedUnbasedLiteralExpressions default to a size of 1 in an undetermined
@@ -261,6 +268,7 @@ void UnbasedUnsizedIntegerLiteral::serializeTo(ASTSerializer& serializer) const 
 
 Expression& NullLiteral::fromSyntax(Compilation& compilation,
                                     const LiteralExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     SLANG_ASSERT(syntax.kind == SyntaxKind::NullLiteralExpression);
     return *compilation.emplace<NullLiteral>(compilation.getNullType(), syntax.sourceRange());
 }
@@ -271,6 +279,7 @@ ConstantValue NullLiteral::evalImpl(EvalContext&) const {
 
 Expression& UnboundedLiteral::fromSyntax(const ASTContext& context,
                                          const LiteralExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     SLANG_ASSERT(syntax.kind == SyntaxKind::WildcardLiteralExpression);
 
     auto& comp = context.getCompilation();
@@ -301,12 +310,18 @@ ConstantValue UnboundedLiteral::evalImpl(EvalContext& context) const {
 
 StringLiteral::StringLiteral(const Type& type, std::string_view value, std::string_view rawValue,
                              ConstantValue& intVal, SourceRange sourceRange) :
+    StringLiteral(type, value, rawValue, std::as_const(intVal), sourceRange) {
+}
+
+StringLiteral::StringLiteral(const Type& type, std::string_view value, std::string_view rawValue,
+                             const ConstantValue& intVal, SourceRange sourceRange) :
     Expression(ExpressionKind::StringLiteral, type, sourceRange), value(value), rawValue(rawValue),
     intStorage(&intVal) {
 }
 
 Expression& StringLiteral::fromSyntax(const ASTContext& context,
                                       const LiteralExpressionSyntax& syntax) {
+    SLANG_NOTE_CONSTRUCTION(LiteralFromSyntax);
     SLANG_ASSERT(syntax.kind == SyntaxKind::StringLiteralExpression);
 
     std::string_view value = syntax.literal.valueText();

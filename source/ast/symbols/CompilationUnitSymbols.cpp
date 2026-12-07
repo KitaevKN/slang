@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../../serialization/ConstructionCounters.h"
 #include "slang/ast/symbols/CompilationUnitSymbols.h"
 
 #include "ParameterBuilder.h"
@@ -53,9 +54,16 @@ static bool isTimeScaleDependent(const SyntaxNode& member) {
 }
 
 CompilationUnitSymbol::CompilationUnitSymbol(Compilation& compilation,
+                                             const SourceLibrary& sourceLibrary, RestoreTag) :
+    Symbol(SymbolKind::CompilationUnit, "", SourceLocation()), Scope(compilation, this),
+    sourceLibrary(sourceLibrary) {
+}
+
+CompilationUnitSymbol::CompilationUnitSymbol(Compilation& compilation,
                                              const SourceLibrary& sourceLibrary) :
     Symbol(SymbolKind::CompilationUnit, "", SourceLocation()), Scope(compilation, this),
     sourceLibrary(sourceLibrary) {
+    SLANG_NOTE_CONSTRUCTION(CompilationUnit);
 
     // Default the time scale to the compilation default. If it turns out
     // this scope has a time unit declaration it will overwrite the member.
@@ -506,6 +514,15 @@ static const SourceLibrary& getLibForDef(const Scope& scope, const SyntaxTree* s
     return scope.getCompilation().getDefaultLibrary();
 }
 
+DefinitionSymbol::DefinitionSymbol(std::string_view name, SourceLocation location,
+                                   const NetType& defaultNetType,
+                                   const SourceLibrary& sourceLibrary, RestoreTag) :
+    Symbol(SymbolKind::Definition, name, location), defaultNetType(defaultNetType),
+    definitionKind(DefinitionKind::Module), defaultLifetime(VariableLifetime::Static),
+    unconnectedDrive(UnconnectedDrive::None), portList(nullptr), syntaxTree(nullptr),
+    sourceLibrary(sourceLibrary), hasNonAnsiPorts(false) {
+}
+
 DefinitionSymbol::DefinitionSymbol(const Scope& scope, LookupLocation lookupLocation,
                                    const ModuleDeclarationSyntax& syntax,
                                    const NetType& defaultNetType, UnconnectedDrive unconnectedDrive,
@@ -514,6 +531,7 @@ DefinitionSymbol::DefinitionSymbol(const Scope& scope, LookupLocation lookupLoca
     Symbol(SymbolKind::Definition, syntax.header->name.valueText(), syntax.header->name.location()),
     defaultNetType(defaultNetType), unconnectedDrive(unconnectedDrive), cellDefine(cellDefine),
     syntaxTree(syntaxTree), sourceLibrary(getLibForDef(scope, syntaxTree)) {
+    SLANG_NOTE_CONSTRUCTION(Definition);
 
     // Our index is set such that lookups from within the definition (which happen
     // after the definition's location) see only those members that come before

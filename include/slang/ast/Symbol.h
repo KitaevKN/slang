@@ -11,6 +11,10 @@
 #include "slang/text/SourceLocation.h"
 #include "slang/util/Util.h"
 
+namespace slang::serialization::detail {
+struct ScopeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class DeclaredType;
@@ -300,6 +304,7 @@ protected:
 
 private:
     friend class Scope;
+    friend struct serialization::detail::ScopeSnapshotAccess;
 
     const Scope* scopeOrNull() const;
 

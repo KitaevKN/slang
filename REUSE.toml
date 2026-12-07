@@ -65,3 +65,9 @@ path = "docs/cppreference-doxygen-web.tag.xml"
 precedence = "aggregate"
 SPDX-FileCopyrightText = "cppreference.com"
 SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+[[annotations]]
+path = "external/picosha2.h"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2017 okdshin"
+SPDX-License-Identifier = "MIT"

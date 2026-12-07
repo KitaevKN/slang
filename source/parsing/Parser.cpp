@@ -5,6 +5,7 @@
 // SPDX-FileCopyrightText: Michael Popoloski
 // SPDX-License-Identifier: MIT
 //------------------------------------------------------------------------------
+#include "../serialization/ConstructionCounters.h"
 #include "slang/parsing/Parser.h"
 
 #include "slang/diagnostics/ParserDiags.h"
@@ -18,6 +19,7 @@ Parser::Parser(Preprocessor& preprocessor, const Bag& options) :
     ParserBase::ParserBase(preprocessor), factory(alloc),
     parseOptions(options.getOrDefault<ParserOptions>()),
     numberParser(getDiagnostics(), alloc, parseOptions.languageVersion) {
+    SLANG_NOTE_CONSTRUCTION(Parser);
 }
 
 SyntaxNode& Parser::parseGuess() {

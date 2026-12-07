@@ -11,6 +11,10 @@
 #include "slang/syntax/SyntaxFwd.h"
 #include "slang/syntax/SyntaxNode.h"
 
+namespace slang::serialization::detail {
+struct DeclaredTypeSnapshotAccess;
+}
+
 namespace slang::ast {
 
 class ASTContext;
@@ -266,6 +270,10 @@ public:
     void forceResolveAt(const ASTContext& context) const;
 
 private:
+    friend struct serialization::detail::DeclaredTypeSnapshotAccess;
+    static const Expression* NoInitializer;
+    static const Expression* BindingInitializer;
+
     void resolveType(const ASTContext& typeContext, const ASTContext& initializerContext) const;
     void checkType(const ASTContext& context) const;
     void mergePortTypes(

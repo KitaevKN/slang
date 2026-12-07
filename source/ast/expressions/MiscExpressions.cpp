@@ -7,6 +7,8 @@
 //------------------------------------------------------------------------------
 #include "slang/ast/expressions/MiscExpressions.h"
 
+#include "../../serialization/ConstructionCounters.h"
+
 #include "slang/ast/ASTSerializer.h"
 #include "slang/ast/ASTVisitor.h"
 #include "slang/ast/Bitstream.h"
@@ -94,6 +96,7 @@ static const Type* getInstanceArrayType(const ASTContext& context, const Symbol&
 Expression& ValueExpressionBase::fromSymbol(const ASTContext& context, const Symbol& symbol,
                                             const HierarchicalReference* hierRef,
                                             SourceRange sourceRange, bool constraintAllowed) {
+    SLANG_NOTE_CONSTRUCTION(ValueFromSymbol);
     // Automatic variables have additional restrictions.
     bool isUnbounded = false;
     auto& comp = context.getCompilation();
@@ -1765,6 +1768,7 @@ Expression& TaggedUnionExpression::fromSyntax(Compilation& compilation,
                                               const TaggedUnionExpressionSyntax& syntax,
                                               const ASTContext& context,
                                               const Type* assignmentTarget) {
+    SLANG_NOTE_CONSTRUCTION(TaggedUnionFromSyntax);
     if (!assignmentTarget || !assignmentTarget->isTaggedUnion()) {
         if ((!assignmentTarget || !assignmentTarget->isError()) &&
             !context.flags.has(ASTFlags::UnknownPortConn)) {
